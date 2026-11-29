@@ -15,5 +15,12 @@ if not "%BG_EXTERNAL_FIRESTORE_ACK%"=="DEDICATED_TEST_PROJECT" (
 )
 node --test tests\external\pairing-firestore.test.mjs
 if errorlevel 1 exit /b %ERRORLEVEL%
-echo Firestore transaction checks passed. Physical ESP32-S3, A7670C LTE, TLS, GPIO and native scanner acceptance still require equipment.
+echo Firestore transaction checks passed on the dedicated Firebase test project.
+if "%~1"=="--hardware" (
+  node tests\external\pairing-hardware.mjs
+  if errorlevel 1 exit /b %ERRORLEVEL%
+) else (
+  echo To add operator-assisted real GPIO and LTE acceptance, run this command with --hardware and dedicated test-device settings.
+)
+echo Verify negative TLS, secure storage, power-cycle persistence and the native scanner separately.
 exit /b 0

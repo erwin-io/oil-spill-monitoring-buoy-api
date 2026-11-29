@@ -84,13 +84,13 @@ The successful Windows offline run used no Firebase project, emulator, productio
 
 | Repository | Files added | Files modified | Files removed | Lines added | Line replacements | Lines removed |
 |---|---:|---:|---:|---:|---:|---:|
-| API | 14 | 17 | 5 | 882 | 41 | 630 |
+| API | 15 | 17 | 5 | 935 | 41 | 630 |
 | Ionic app | 3 | 10 | 1 | 110 | 39 | 88 |
 | ESP32-S3 firmware | 2 | 16 | 6 | 272 | 65 | 1136 |
 
 Counts are measured against the pre-rework main branches, excluding dependencies, build output and generated reports. Line replacements pair an added and removed line within each changed file and are included in both Git-style line totals. Existing production dependencies are Firebase Admin/Auth/Firestore, verified HTTPS and device-key pepper, Ionic/Firebase and the native scanner, and the factory-provisioned A7670C trust profile. Local validation adds only pinned Playwright and its browser to the test fixture after one-time installation.
 
-The optional `run-pairing-external-tests.cmd` requires an explicitly acknowledged dedicated Firebase test project. It creates random temporary records to test real Firestore transaction serialization and cleans those test records. It has not run here. Physical GPIO, LTE, CA/hostname rejection, protected flash and the native scanner require separate equipment acceptance; the optional Firestore command does not certify hardware.
+The optional `run-pairing-external-tests.cmd` requires an explicitly acknowledged dedicated Firebase test project. It creates random temporary records to test real Firestore transaction serialization and cleans those test records. Adding `--hardware` prompts the operator to press RESET and PAIR on a dedicated test buoy, then checks HTTPS intent/status and authoritative owner readback with a test account and private QR. It has not run here. Negative CA/hostname tests, protected flash, power-cycle persistence and the native scanner require separate equipment acceptance.
 
 ## Release gates
 
