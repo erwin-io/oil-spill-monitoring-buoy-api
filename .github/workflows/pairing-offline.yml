@@ -30,14 +30,18 @@ jobs:
       - name: Install locked API and Ionic dependencies
         shell: cmd
         run: |
-          cd api && npm ci
-          cd ..\app && npm ci
+          cd api && call npm ci
+          if errorlevel 1 exit /b %ERRORLEVEL%
+          cd ..\app && call npm ci
+          if errorlevel 1 exit /b %ERRORLEVEL%
       - name: Install pinned browser tools
         shell: cmd
         run: |
           cd api\tests\pairing-e2e
-          npm install --no-audit --no-fund
-          npx --no-install playwright install chromium
+          call npm install --no-audit --no-fund
+          if errorlevel 1 exit /b %ERRORLEVEL%
+          call npx --no-install playwright install chromium
+          if errorlevel 1 exit /b %ERRORLEVEL%
       - name: Run one-command local-only acceptance
         shell: cmd
         run: api\run-pairing-tests.cmd
