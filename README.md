@@ -69,7 +69,7 @@ Keep the **API** (`oil-spill-monitoring-buoy-api`) and **Mobile** (`oil-spill-mo
 .\test-blueguard.cmd
 ```
 
-The checked-in launcher automatically checks both repositories, uses existing dependencies when both `node_modules` folders are present (otherwise runs locked `npm ci`), and executes the same shared API `scripts/verify-thesis.ps1` coordinator. Default acceptance includes API syntax and unit tests, isolated Firebase Auth/Firestore emulator **HTTP pairing v2 + legacy regression** tests, Mobile QR/authorization/navigation tests, and Angular production builds. No production Firebase write, Vercel deployment, or physical ESP32 pairing is performed.
+The checked-in launcher automatically checks both repositories, uses existing dependencies when both `node_modules` folders are present (otherwise runs locked `npm ci`), and executes the same shared API `scripts/verify-thesis.ps1` coordinator. Default acceptance includes API syntax and unit tests, isolated Firebase Auth/Firestore emulator legacy regression tests (the QR v3 offline suite is separate), Mobile QR/authorization/navigation tests, and Angular production builds. No production Firebase write, Vercel deployment, or physical ESP32 pairing is performed.
 
 The command returns **exit code 0** only when both suites report PASS; failures return **exit code 1**. Results are saved under the API `.test-output/blueguard-one-command-report.json`, `.test-output/api-local-validation.json`, and Mobile `.test-output/mobile-local-validation.json`. Old report files are removed at start to prevent misleading stale PASS output.
 
@@ -100,3 +100,8 @@ setup or manual edits to `firebase.json` are necessary. Firebase emulator
 startup itself still needs Java and enough free local ports. A rare race in
 which another process grabs an OS-selected free port between selection and
 Firebase startup will fail safely rather than connect to that process.
+
+## QR v3 pairing validation
+
+With the API, Ionic app and device repositories as siblings, run `run-pairing-tests.cmd` from the API repository. The pairing suite uses an isolated local API, in-memory ownership, the actual Ionic browser build and firmware state machine, and headless Chromium. Install the pinned Playwright dependency and Chromium once while online. See `BLUEGUARD_APPROACH_B_IMPLEMENTATION_REPORT.md` and `docs/QR_V3_DEVICE_PAIRING_CONTRACT.md` in the API repository. Hardware and Firebase checks remain separate.
+

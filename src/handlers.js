@@ -1,12 +1,12 @@
 import {createHash} from 'node:crypto';
 import {firebase} from './firebase.js';
-import {CONFIG_DEFAULT,makeKey,keyHash,canRead,canOperate,httpError,parseTime,latestWins,alertKey,configNext,tokenId,healthAlerts} from './domain.js';
+import {CONFIG_DEFAULT,makeKey,keyHash,httpError,parseTime,latestWins,alertKey,configNext,tokenId,healthAlerts} from './domain.js';
 import {validate,measurement,health,newDevice,editDevice,editConfig,pushToken,deviceId,profileEdit} from './schemas.js';
-import {reissueClaimCode,startPairing,requestClaim,confirmPairing,pairingStatus} from './pairing.js';
 import {accessibleDeviceIds,accessibleDeviceAccess,accessLevel,requireAccess} from './access.js';
 import {requirePushSession,isEligiblePushSession} from './push-sessions.js';
 import {inviteViewer,myInvitations,acceptInvitation,revokeViewer} from './sharing.js';
 import {queueRefresh} from './realtime-refresh.js';
+import {qrDigest} from './pairing-v3-core.js';
 const now=()=>new Date().toISOString();
 const stable=x=>Array.isArray(x)?'['+x.map(stable).join(',')+']':x&&typeof x==='object'?'{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+stable(x[k])).join(',')+'}':JSON.stringify(x);
 const digest=x=>createHash('sha256').update(stable(x)).digest('hex');
@@ -74,15 +74,14 @@ export async function listDevices(req,res){
 }
 export async function getDevice(req,res){const db=firebase().db,doc=await db.collection('devices').doc(req.params.deviceId).get();if(!doc.exists)throw httpError('NOT_FOUND',404);res.json({...safeDevice(clean(doc)),access:await accessLevel(db,req.user,doc.id)})}
 export async function registerDevice(req,res){const input=validate(newDevice,req.body);const {db}=firebase();const id=input.deviceId;
- const secret=makeKey(),claimCode=makeKey();const pepper=process.env.DEVICE_KEY_PEPPER;const hash=keyHash(secret,pepper);
+ const secret=makeKey(),qrCredential=makeKey();const pepper=process.env.DEVICE_KEY_PEPPER;const hash=keyHash(secret,pepper);
  await db.runTransaction(async tx=>{const ref=db.collection('devices').doc(id),cref=db.collection('deviceCredentials').doc(id);if((await tx.get(ref)).exists)throw httpError('DEVICE_EXISTS',409);
  tx.create(ref,{...input,status:'ACTIVE',registeredAt:now(),lastSeenAt:null,lastMeasurementAt:null,latestClassification:null,confidence:null});
- tx.create(cref,{keyHash:hash,claimCodeHash:keyHash('claim:v1:'+claimCode,pepper),claimCodeVersion:1,enabled:true,rotatedAt:now()});
+  tx.create(cref,{keyHash:hash,qrHash:qrDigest(qrCredential),enabled:true,rotatedAt:now()});
  tx.create(ref.collection('config').doc('current'),{...CONFIG_DEFAULT,configVersion:1,updatedAt:now()});
  queueRefresh(tx,db,{deviceId:id,resource:'device'});
- });res.status(201).json({deviceId:id,deviceKey:secret,claimCode,warning:'Store the upload key outside the QR; place only the device ID and claim code inside the protected internal QR. Neither secret is shown again.'});
+ });res.status(201).json({deviceId:id,deviceKey:secret,qrPayload:{v:3,deviceId:id,credential:qrCredential},warning:'Store the device key only in factory provisioning. Print the private QR credential on a protected label.'});
 }
-export {reissueClaimCode,startPairing,requestClaim,confirmPairing,pairingStatus};
 export {inviteViewer,myInvitations,acceptInvitation,revokeViewer};
 export async function updateDevice(req,res){
  const p=validate(editDevice,req.body);const {db}=firebase(),id=req.params.deviceId;
@@ -336,7 +335,6 @@ export async function registerPush(req,res){
 export async function unregisterPush(req,res){const {token}=validate(pushToken,req.body),ref=firebase().db.collection('notificationTokens').doc(tokenId(token));await firebase().db.runTransaction(async tx=>{const s=await tx.get(ref);if(s.exists){if(s.data().uid!==req.user.uid)throw httpError('FORBIDDEN',403);tx.update(ref,{active:false,updatedAt:now()})}});res.json({unregistered:true})}
 export async function pusherAuth(req,res){const {channel_name, socket_id}=req.body??{};if(typeof channel_name!=='string'||typeof socket_id!=='string'||!/^[0-9]+\.[0-9]+$/.test(socket_id))throw httpError('BAD_REQUEST',400);
  let permitted=false;if(channel_name===`private-user-${req.user.uid}`)permitted=true;
- if(channel_name==='private-fleet-all'&&req.user.role==='ADMIN'&&process.env.P2_STRICT_OWNERSHIP!=='true')permitted=true;
  if(channel_name.startsWith('private-device-'))permitted=await requireAccess(firebase().db,req.user,channel_name.slice('private-device-'.length)).then(()=>true,()=>false);if(!permitted)throw httpError('FORBIDDEN',403);
  const {default:Pusher}=await import('pusher');const p=new Pusher({appId:process.env.PUSHER_APP_ID,key:process.env.PUSHER_KEY,secret:process.env.PUSHER_SECRET,cluster:process.env.PUSHER_CLUSTER});res.json(p.authorizeChannel(socket_id,channel_name))}
 export async function readiness(req,res){try{const db=firebase().db;await db.collection('_readiness').doc('ping').get();res.json({status:'ok',service:'oil-spill-monitoring-buoy-api',database:'ready'})}catch{res.status(503).json({status:'unavailable',service:'oil-spill-monitoring-buoy-api',database:'unavailable'})}}

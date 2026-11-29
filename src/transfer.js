@@ -9,7 +9,7 @@ const now=()=>new Date().toISOString();
 const references=(db,id)=>({device:db.collection('devices').doc(id),
  transfer:db.collection('deviceTransfers').doc(id),
  audit:db.collection('devices').doc(id).collection('ownershipAudit').doc(randomUUID()),
- pairing:db.collection('devicePairings').doc(id)});
+ pairing:db.collection('devicePairV3').doc(id)});
 function assertPending(t,owner,uid){
  if(!t.exists||t.data().state!=='PENDING'||t.data().fromUid!==owner||t.data().toUid!==uid)
   throw httpError('TRANSFER_NOT_PENDING',409);

@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {Timestamp} from 'firebase-admin/firestore';
 import {firebase} from './firebase.js';
 import {authSingleFlight} from './auth-single-flight.js';
-import {keyHash,keysEqual,canRead,httpError} from './domain.js';
+import {keyHash,keysEqual,httpError} from './domain.js';
 import {requireAccess} from './access.js';
 export const asyncRoute=f=>(req,res,next)=>Promise.resolve().then(()=>f(req,res)).catch(next);
 export async function userAuth(req,res,next){

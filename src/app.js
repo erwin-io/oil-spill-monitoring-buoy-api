@@ -8,7 +8,7 @@ import swagger from './swagger.js';
 import {randomUUID} from 'node:crypto';
 import * as h from './handlers.js';
 import * as transfer from './transfer.js';
-import * as pairV2 from './pair-intents.js';
+import * as pairing from './pairing-v3.js';
 import * as sessions from './push-sessions.js';
 import * as avatar from './avatar.js';
 import * as emailAction from './auth-email.js';
@@ -91,24 +91,14 @@ R('delete',p+'/auth/avatar',userAuth,distributedRateLimit('avatar_delete',6),inv
 R('get',p+'/devices',userAuth,cached('devices',20000,h.listDevices,validateMembership));R('post',p+'/devices',userAuth,requireRole('ADMIN'),distributedRateLimit('user_change',60),invalidating(()=>['scope:devices','scope:alerts'],h.registerDevice));
 R('get',p+'/devices/:deviceId',userAuth,deviceScope,cached('device',20000,h.getDevice,validateDeviceAccess));R('patch',p+'/devices/:deviceId',userAuth,requireRole('ADMIN'),distributedRateLimit('user_change',60),invalidating(invalidateDevice,h.updateDevice));
 R('post',p+'/devices/:deviceId/rotate-key',userAuth,requireRole('ADMIN'),distributedRateLimit('user_change',60),invalidating(invalidateDevice,h.rotateKey));
-R('post',p+'/devices/:deviceId/claim-code',userAuth,requireRole('ADMIN'),distributedRateLimit('claim_admin',10),invalidating(invalidateDevice,h.reissueClaimCode));
-// Protocol 2 uses QR with public deviceId only. Protocol 1 handlers remain
-// temporarily available for installed old clients until a coordinated cutover.
-R('post',p+'/devices/:deviceId/pair-intents',userAuth,distributedRateLimit('pair_intent',6),pairV2.requestPairIntent);
-R('get',p+'/devices/:deviceId/pair-intents/:intentId',userAuth,pairV2.pairIntentStatus);
-R('delete',p+'/devices/:deviceId/pair-intents/:intentId',userAuth,distributedRateLimit('pair_cancel',12),pairV2.cancelPairIntent);
-R('post',p+'/device/pairing-challenges',deviceAuth,distributedRateLimit('pair_start',6),(req,res)=>{
- if(req.body?.protocol===2&&Object.keys(req.body).length===1)return pairV2.deviceStartPairing(req,res);
- if(req.body&&Object.keys(req.body).length===0)return h.startPairing(req,res);
- throw httpError('INVALID_PAIRING_PROTOCOL',422);
-});
-R('post',p+'/devices/:deviceId/claims',userAuth,distributedRateLimit('claim_request',10),h.requestClaim);
-R('get',p+'/devices/:deviceId/claims/:challengeId',userAuth,h.pairingStatus);
-R('post',p+'/device/pairing-confirmations',deviceAuth,distributedRateLimit('pair_confirm',12),invalidating(invalidateDevice,(req,res)=>{
- if(req.body?.protocol===2)return pairV2.deviceConfirmPairing(req,res);
- if(req.body&&Object.keys(req.body).sort().join('|')==='challengeId|nonce')return h.confirmPairing(req,res);
- throw httpError('INVALID_PAIRING_PROTOCOL',422);
-}));
+R('post',p+'/devices/:deviceId/qr-credential',userAuth,requireRole('ADMIN'),distributedRateLimit('pair_admin',6),pairing.rotateQr);
+R('post',p+'/device/pairing-reset',deviceAuth,distributedRateLimit('pair_reset',6),pairing.reset);
+R('post',p+'/devices/:deviceId/pair-intents',userAuth,distributedRateLimit('pair_intent',6),pairing.request);
+R('get',p+'/devices/:deviceId/pair-intents/:intentId',userAuth,pairing.status);
+R('delete',p+'/devices/:deviceId/pair-intents/:intentId',userAuth,distributedRateLimit('pair_cancel',12),pairing.cancel);
+R('post',p+'/device/pairing-challenges',deviceAuth,distributedRateLimit('pair_start',6),pairing.challenge);
+R('post',p+'/device/pairing-confirmations',deviceAuth,distributedRateLimit('pair_confirm',12),invalidating(invalidateDevice,pairing.confirm));
+R('delete',p+'/devices/:deviceId/ownership',userAuth,deviceOwnerScope,distributedRateLimit('pair_release',3),invalidating(invalidateDevice,pairing.release));
 R('post',p+'/devices/:deviceId/invitations',userAuth,deviceOwnerScope,distributedRateLimit('invite',10),invalidating(invalidateDevice,h.inviteViewer));
 R('get',p+'/invitations',userAuth,cached('invitations',20000,h.myInvitations));
 R('post',p+'/devices/:deviceId/invitations/accept',userAuth,distributedRateLimit('invite_accept',15),invalidating(invalidateDevice,h.acceptInvitation));

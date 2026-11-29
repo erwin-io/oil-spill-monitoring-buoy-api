@@ -33,10 +33,15 @@ test('strict ownership gates all reads, owner writes, Viewer invitation and futu
   await db.collection('users').doc(outsider.uid).update({allowedDeviceIds:[id]});
   assert.equal((await call('GET',path,undefined,human(outsider))).status,403,'old ACL is not proof of ownership');
   const device={'x-device-id':id,'x-device-key':registered.value.deviceKey};
-  const started=await call('POST','/api/v1/device/pairing-challenges',{},device);
+  const reset=await call('POST','/api/v1/device/pairing-reset',{protocol:3},device);
+  assert.equal(reset.status,201);
+  const intent=await call('POST',path+'/pair-intents',{qrCredential:registered.value.qrPayload.credential},human(owner));
+  assert.equal(intent.status,201);
+  const started=await call('POST','/api/v1/device/pairing-challenges',{protocol:3},device);
   assert.equal(started.status,201);
-  assert.equal((await call('POST',path+'/claims',{challengeId:started.value.challengeId,claimCode:registered.value.claimCode},human(owner))).status,202);
-  assert.equal((await call('POST','/api/v1/device/pairing-confirmations',{challengeId:started.value.challengeId,nonce:started.value.nonce},device)).status,200);
+  assert.equal((await call('POST','/api/v1/device/pairing-confirmations',{
+   protocol:3,intentId:intent.value.intentId,challengeId:started.value.challengeId,nonce:started.value.nonce
+  },device)).status,200);
   assert.equal((await call('GET',path,undefined,human(owner))).status,200);
   assert.equal((await call('GET',path,undefined,human(owner))).value.access,'OWNER');
   assert.equal((await call('GET',path,undefined,human(admin))).status,403,'global ADMIN cannot read claimed device');

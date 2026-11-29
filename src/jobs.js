@@ -1,5 +1,5 @@
 import {firebase} from './firebase.js';
-import {canRead,retryDelay,alertKey,httpError} from './domain.js';
+import {retryDelay,alertKey,httpError} from './domain.js';
 import {accessLevel} from './access.js';
 import {isEligiblePushSession} from './push-sessions.js';
 const iso=()=>new Date().toISOString();
