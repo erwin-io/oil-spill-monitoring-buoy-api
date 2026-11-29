@@ -1,6 +1,6 @@
 # BlueGuard Buoy — Approach B pairing rework
 
-Status: QR v3 source prepared for the three `main` branches. The required offline browser acceptance and Firestore/hardware acceptance have not passed in this execution environment; publication is not an acceptance claim.
+Status: QR v3 source is on all three `main` branches. The Windows offline browser command passed in GitHub Actions on November 30, 2026 (Asia/Singapore). Real Firestore and hardware acceptance remain pending; this is not a hardware acceptance claim.
 
 ## Architecture
 
@@ -46,6 +46,8 @@ Ownership is assigned by an atomic Firestore transaction on the existing device 
 | Firmware drivers | PPP/A7670C, HTTPS trust, telemetry, sensors, actuator safety | KEEP | Pairing service uses existing transport and never imports GPIO directly |
 | Tests | `tests/integration/pairing.test.js`, `pair-intents.test.js`, firmware `test_cloud_pairing.py`, `test_setup_portal.py` | REMOVE | Obsolete v1/v2/AP assertions; ownership integration test now uses v3 |
 | Tests | isolated Express test entry, memory store, virtual clock, simulated GPIO/HTTP, Playwright fixture | CREATE | No Firebase credentials or hardware in primary validation |
+| Existing API emulator fixtures | `tests/integration/auth-http.test.js`, `firestore.test.js`, `scripts/simulator-pipeline.mjs` | REWORK | Demo records now seed owner-bound grants and push sessions; no legacy ACL bypass |
+| CI | `.github/workflows/pairing-offline.yml` | CREATE | Windows runner executes the exact local command after one-time dependency/browser installation |
 | Docs | QR v2 contract/handoff and AP setup guide | REMOVE | Superseded operational instructions remain retrievable from Git history |
 | Docs | API, mobile and device README; device cellular guide; new QR v3 contract | REWORK/CREATE | Current operational pairing and factory setup guidance |
 
@@ -69,22 +71,24 @@ The memory store serializes per-device transactions and commits a private draft 
 | Ionic pairing-test build | Passed |
 | API full unit suite | 73 passed, 5 HTTP tests blocked by sandbox loopback `EACCES`; all source-only tests passed |
 | Mobile full unit suite | 175 passed after copying ancillary files and fixing v3 contract assertion |
-| `run-pairing-tests.cmd` | Nonzero exit: API regression suite has five sandbox loopback `EACCES` failures; Playwright package and Chromium absent, npm registry inaccessible; unit suites, mobile regressions, firmware regressions and Ionic pairing build passed. Consolidated report generated. |
+| `run-pairing-tests.cmd` on the sandbox workstation | Nonzero exit: five API HTTP tests hit sandbox loopback `EACCES`; Playwright/Chromium absent and npm registry inaccessible here. This environment result is retained as evidence of its limits. |
+| `run-pairing-tests.cmd` on fresh Windows GitHub runner | **PASS**, exit 0, 13/13 report checks; [run 46297312820](https://github.com/erwin-io/oil-spill-monitoring-buoy-api/actions/runs/46297312820). API, Ionic and firmware regressions passed, Ionic pairing build passed, headless Chromium completed the reset-first browser/API/simulator sequence and negative checks. |
+| GitHub main validation | Firmware and mobile workflows passed. API validation passed on the fixture-correction commit, including Windows Auth/Firestore emulator, isolated simulator and unit jobs. |
 | `npm run check` | Passed after replacing deleted module path |
 | External Firestore command | Fail-closed preflight verified; no dedicated Firebase test project or credentials supplied, so transaction test not executed |
 | Production Angular build | Blocked by preexisting remote Google Fonts inlining when network is unavailable |
 
-The one-command run used no Firebase project, emulator, production credentials, phone, SDK, modem, camera or physical QR. Its child environment explicitly strips cloud credential variables. The HTTP ownership/browser checks remain unexecuted here; the unit tests established reset, secret, physical confirmation, expiration, replay, concurrency and release transitions only in the in-memory adapter. This is not offline end-to-end acceptance.
+The successful Windows offline run used no Firebase project, emulator, production credentials, phone, Android SDK, modem, camera or physical QR. Its child environment explicitly strips cloud credential variables. The local API, Ionic browser and Python simulator exercised the actual pairing business code with atomic in-memory ownership updates. The successful report records: reset, private credential and authentication gates; disabled legacy route; competing candidates and no early ownership; virtual-clock expiration; physical PAIR confirmation; nonce replay rejection; owner persistence after reset; unauthorized takeover/release rejection; Viewer separation; authorized release and a new owner. This is **offline end-to-end acceptance**, not real hardware or Firestore acceptance.
 
 ## Changes measured against remote main
 
 | Repository | Files added | Files modified | Files removed | Lines added | Lines removed |
 |---|---:|---:|---:|---:|---:|
-| API | 13 | 14 | 5 | 783 | 625 |
+| API | 14 | 17 | 5 | 882 | 630 |
 | Ionic app | 3 | 10 | 1 | 110 | 88 |
 | ESP32-S3 firmware | 2 | 16 | 6 | 272 | 1136 |
 
-These are staged source changes, excluding dependencies, build output and generated reports. Counts may change with final edits. Existing production dependencies are Firebase Admin/Auth/Firestore, verified HTTPS and device-key pepper, Ionic/Firebase and the native scanner, and the factory-provisioned A7670C trust profile. Local validation adds only pinned Playwright and its browser to the test fixture after one-time installation.
+Counts are measured against the pre-rework main branches, excluding dependencies, build output and generated reports. Existing production dependencies are Firebase Admin/Auth/Firestore, verified HTTPS and device-key pepper, Ionic/Firebase and the native scanner, and the factory-provisioned A7670C trust profile. Local validation adds only pinned Playwright and its browser to the test fixture after one-time installation.
 
 The optional `run-pairing-external-tests.cmd` requires an explicitly acknowledged dedicated Firebase test project. It creates random temporary records to test real Firestore transaction serialization and cleans those test records. It has not run here. Physical GPIO, LTE, CA/hostname rejection, protected flash and the native scanner require separate equipment acceptance; the optional Firestore command does not certify hardware.
 
