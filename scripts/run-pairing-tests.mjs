@@ -41,7 +41,11 @@ const close=server=>new Promise(done=>server?server.close(()=>done()):done());
 const request=async(url,method='GET',body,headers={})=>{
  const response=await fetch(url,{method,headers:{'Content-Type':'application/json',...headers},
   body:body===undefined?undefined:JSON.stringify(body)});
- return {status:response.status,body:await response.json()};
+ const raw=await response.text();
+ if(!response.headers.get('content-type')?.includes('application/json'))
+  return {status:response.status,body:null};
+ try{return {status:response.status,body:JSON.parse(raw)}}
+ catch{throw new Error('Expected JSON from '+method+' '+new URL(url).pathname+'; HTTP '+response.status)}
 };
 const check=(condition,message)=>{if(!condition)throw new Error(message)};
 async function main(){
