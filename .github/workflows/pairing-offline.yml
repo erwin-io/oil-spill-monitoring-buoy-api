@@ -1,0 +1,50 @@
+name: QR v3 offline pairing
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-offline:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: api
+      - uses: actions/checkout@v4
+        with:
+          repository: erwin-io/oil-spill-monitoring-buoy-app
+          path: app
+      - uses: actions/checkout@v4
+        with:
+          repository: erwin-io/oil-spill-monitoring-buoy-device
+          path: device
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install locked API and Ionic dependencies
+        shell: cmd
+        run: |
+          cd api && npm ci
+          cd ..\app && npm ci
+      - name: Install pinned browser tools
+        shell: cmd
+        run: |
+          cd api\tests\pairing-e2e
+          npm install --no-audit --no-fund
+          npx --no-install playwright install chromium
+      - name: Run one-command local-only acceptance
+        shell: cmd
+        run: api\run-pairing-tests.cmd
+      - name: Upload consolidated report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qr-v3-offline-report
+          path: api/tests/.test-output/pairing-report.md
+          if-no-files-found: warn
