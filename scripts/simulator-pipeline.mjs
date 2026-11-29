@@ -174,6 +174,13 @@ async function run(){
   const registered=await request(local.base,'POST','/api/v1/devices',{deviceId,name:'SIMULATION ONLY - NOT SENSOR DATA'},a);
   const deviceHeaders={'x-device-id':deviceId,'x-device-key':registered.body.deviceKey};
   report.checks.push(safeResult(true,{step:'API device provisioned in emulator'}));
+  // Seed demo-only ownership and a matching accepted Viewer grant. The
+  // telemetry lab validates unrelated services, not customer pairing.
+  await db.collection('devices').doc(deviceId).update({ownerUid:admin.uid});
+  await db.collection('devices').doc(deviceId).collection('viewers').doc(viewer.uid)
+   .set({uid:viewer.uid,status:'ACTIVE',invitedBy:admin.uid});
+  await db.collection('users').doc(viewer.uid).collection('sharedDevices').doc(deviceId)
+   .set({deviceId,ownerUid:admin.uid});
   const view=await request(local.base,'GET','/api/v1/devices',undefined,v);
   if(!view.body.items.some(d=>d.id===deviceId))throw Error('Scoped device not listed');
   report.checks.push(safeResult(true,{step:'Viewer authorized to simulator-only device'}));

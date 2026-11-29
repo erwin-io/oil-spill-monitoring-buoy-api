@@ -21,6 +21,15 @@ async function seedDevice(id){
  await db.collection('devices').doc(id).set({name:'Emulator buoy',status:'ACTIVE',registeredAt:iso(),lastSeenAt:null,lastMeasurementAt:null});
  await db.collection('devices').doc(id).collection('config').doc('current').set({...CONFIG_DEFAULT,configVersion:1});
 }
+async function ownerSession(id,uid){
+ await db.collection('devices').doc(id).update({ownerUid:uid});
+ const sessionId='sess_'+randomUUID().replaceAll('-','');
+ const installationId='install_'+randomUUID().replaceAll('-','');
+ await db.collection('pushSessions').doc(sessionId).set({uid,installationId,state:'ACTIVE',
+  expiresAt:new Date(Date.now()+86_400_000).toISOString()});
+ await db.collection('pushInstallations').doc(installationId).set({uid,sessionId});
+ return sessionId;
+}
 const spectral={f415:1,f445:2,f480:3,f515:4,f555:5,f590:6};
 const measure=(id,measuredAt=iso())=>({measurementId:id,measuredAt,classification:'NORMAL',confidence:.9,spectral,totalFluorescence:12});
 
@@ -70,11 +79,12 @@ test('Firestore: FCM respects per-device users and skips previously delivered to
  const other=device(),viewer='u_'+randomUUID().slice(0,8),outsider='u_'+randomUUID().slice(0,8);
  await db.collection('users').doc(viewer).set({role:'VIEWER',status:'ACTIVE',allowedDeviceIds:[id]});
  await db.collection('users').doc(outsider).set({role:'VIEWER',status:'ACTIVE',allowedDeviceIds:[other]});
+ const sessionId=await ownerSession(id,viewer);
  const alertId=alertKey('PETROLEUM',id,'alert_1');
  await db.collection('alerts').doc(alertId).set({deviceId:id,type:'PETROLEUM',status:'OPEN',createdAt:iso()});
  const authorized=db.collection('notificationTokens').doc('tok_'+randomUUID().replaceAll('-',''));
  const forbidden=db.collection('notificationTokens').doc('tok_'+randomUUID().replaceAll('-',''));
- await authorized.set({uid:viewer,active:true,token:'valid-testing-token-placeholder-1'});
+ await authorized.set({uid:viewer,active:true,token:'valid-testing-token-placeholder-1',sessionId});
  await forbidden.set({uid:outsider,active:true,token:'other-testing-token-placeholder-2'});
  const ref=db.collection('notificationOutbox').doc(alertKey('alert.created',id,alertId));
  await ref.set({deviceId:id,type:'alert.created',status:'CLAIMED'});
@@ -250,6 +260,7 @@ test('Firestore: scoped alerts paginate past 100, filter status, count all-statu
  const id=device(),foreign=device();await seedDevice(id);await seedDevice(foreign);
  const uid='viewer_'+randomUUID().replaceAll('-','').slice(0,12);
  await db.collection('users').doc(uid).set({role:'VIEWER',status:'ACTIVE',allowedDeviceIds:[id]});
+ await db.collection('devices').doc(id).update({ownerUid:uid});
  const batch=db.batch();
  for(let i=0;i<112;i++){
   const key='paging_'+id+'_'+String(i).padStart(3,'0');
@@ -309,6 +320,7 @@ test('Firestore: FCM retires invalid tokens and safely retries transient recipie
  const id=device();await seedDevice(id);
  const uid='u_'+randomUUID().replaceAll('-','').slice(0,16);
  await db.collection('users').doc(uid).set({role:'VIEWER',status:'ACTIVE',allowedDeviceIds:[id]});
+ const sessionId=await ownerSession(id,uid);
  const alertId=alertKey('PETROLEUM',id,'deliver');
  await db.collection('alerts').doc(alertId).set({deviceId:id,type:'PETROLEUM',status:'OPEN',createdAt:iso()});
  const tokens=[
@@ -316,7 +328,7 @@ test('Firestore: FCM retires invalid tokens and safely retries transient recipie
   {key:'b_'+randomUUID().replaceAll('-',''),val:'invalid-fcm-token-validation'},
   {key:'c_'+randomUUID().replaceAll('-',''),val:'transient-fcm-token-validation'}
  ];
- await Promise.all(tokens.map(t=>db.collection('notificationTokens').doc(t.key).set({uid,active:true,token:t.val})));
+ await Promise.all(tokens.map(t=>db.collection('notificationTokens').doc(t.key).set({uid,active:true,token:t.val,sessionId})));
  const ref=db.collection('notificationOutbox').doc(alertKey('alert.created',id,alertId));
  await ref.set({deviceId:id,type:'alert.created',status:'CLAIMED'});
  let calls=0;

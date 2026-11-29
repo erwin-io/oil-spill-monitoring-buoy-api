@@ -65,6 +65,9 @@ test('Firebase auth emulator: unverified, verified, scoped, disabled and admin H
   const forbidden=await get(`${live.url}/api/v1/devices/${protectedId}`,token);
   assert.equal(forbidden.code,403);
   await db.collection('users').doc(user.uid).update({allowedDeviceIds:[protectedId]});
+  assert.equal((await get(`${live.url}/api/v1/devices/${protectedId}`,token)).code,403,
+   'Legacy allowedDeviceIds cannot grant access');
+  await db.collection('devices').doc(protectedId).update({ownerUid:user.uid});
   const scoped=await get(`${live.url}/api/v1/devices/${protectedId}`,token);
   assert.equal(scoped.code,200);
   const list=await get(`${live.url}/api/v1/devices`,token);
@@ -113,6 +116,7 @@ test('Firebase emulators: registered buoy keys, disable/re-enable, rotation and 
   const bad=await api('POST','/api/v1/device/measurements',payload('m2'),headers('wrong-device-secret'));
   assert.equal(bad.code,401);
 
+  await db.collection('devices').doc(buoyId).update({ownerUid:user.uid});
   const cfg=await api('GET',`/api/v1/devices/${buoyId}/config`,null,human);
   assert.equal(cfg.code,200);
   assert.equal(cfg.body.configVersion,1);
@@ -122,6 +126,8 @@ test('Firebase emulators: registered buoy keys, disable/re-enable, rotation and 
   const conflict=await api('PUT',`/api/v1/devices/${buoyId}/config`,{configVersion:1,samplingIntervalMinutes:25},human);
   assert.equal(conflict.code,409);
 
+  // Factory disable/key rotation is allowed only after ownership is released.
+  await db.collection('devices').doc(buoyId).update({ownerUid:null});
   const disabled=await api('PATCH',`/api/v1/devices/${buoyId}`,{status:'DISABLED'},human);
   assert.equal(disabled.code,200);
   const afterDisabled=await api('POST','/api/v1/device/measurements',payload('m3'),headers(original));
@@ -177,6 +183,13 @@ test('Firebase emulators: provisioning, scoped history and oil alert acknowledge
  try{
   const created=await api('POST','/api/v1/devices',{deviceId:buoyId,name:'Phase 1 test buoy',firmwareVersion:'1.0-test',modelVersion:'rf-fixture'},bearer(admin));
   assert.equal(created.code,201,JSON.stringify(created.body));
+  await db.collection('devices').doc(buoyId).update({ownerUid:operator.user.uid});
+  await db.collection('devices').doc(buoyId).collection('viewers').doc(viewer.user.uid).set({
+   uid:viewer.user.uid,status:'ACTIVE',invitedBy:operator.user.uid
+  });
+  await db.collection('users').doc(viewer.user.uid).collection('sharedDevices').doc(buoyId).set({
+   deviceId:buoyId,ownerUid:operator.user.uid
+  });
   const metadata=await api('GET',`/api/v1/devices/${buoyId}`,undefined,bearer(viewer));
   assert.equal(metadata.code,200);
   assert.equal(metadata.body.firmwareVersion,'1.0-test');
@@ -263,12 +276,12 @@ test('Firestore rules emulator: client cannot read devices, write sensors, or se
  assert.equal(profile.data().role,'VIEWER','rejected privilege escalation must not persist');
 });
 
-test('Firebase emulators: Pusher private channel authorization enforces buoy scope and admin-only fleet',async()=>{
+test('Firebase emulators: Pusher private channel authorization enforces owner scope without fleet bypass',async()=>{
  const tag=randomUUID().replaceAll('-','').slice(0,14);
  const email='realtime_'+tag+'@example.test',password='Strong-Test-Password-123!';
  const user=await auth.createUser({email,password,emailVerified:true});
  const buoy='live_'+tag;
- await db.collection('devices').doc(buoy).set({name:'Realtime scope fixture',status:'ACTIVE'});
+ await db.collection('devices').doc(buoy).set({name:'Realtime scope fixture',status:'ACTIVE',ownerUid:user.uid});
  await db.collection('users').doc(user.uid).set({role:'VIEWER',status:'ACTIVE',email,displayName:'Viewer',allowedDeviceIds:[buoy]});
  const token=await signIn(email,password);
  process.env.PUSHER_APP_ID='emulator-not-real';
@@ -292,6 +305,6 @@ test('Firebase emulators: Pusher private channel authorization enforces buoy sco
   assert.equal((await send('private-device-FOREIGN_DEVICE')).code,403);
   assert.equal((await send('private-fleet-all')).code,403);
   await db.collection('users').doc(user.uid).update({role:'ADMIN',allowedDeviceIds:[]});
-  assert.equal((await send('private-fleet-all')).code,200);
+  assert.equal((await send('private-fleet-all')).code,403);
  }finally{await live.close()}
 });
