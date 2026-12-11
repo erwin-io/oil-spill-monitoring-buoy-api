@@ -7,6 +7,7 @@ import {requirePushSession,isEligiblePushSession} from './push-sessions.js';
 import {inviteViewer,myInvitations,acceptInvitation,revokeViewer} from './sharing.js';
 import {queueRefresh} from './realtime-refresh.js';
 import {qrDigest} from './pairing-v3-core.js';
+import {publicMonitoring} from './monitoring-mode.js';
 const now=()=>new Date().toISOString();
 const stable=x=>Array.isArray(x)?'['+x.map(stable).join(',')+']':x&&typeof x==='object'?'{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+stable(x[k])).join(',')+'}':JSON.stringify(x);
 const digest=x=>createHash('sha256').update(stable(x)).digest('hex');
@@ -74,13 +75,13 @@ export async function listDevices(req,res){
 }
 export async function getDevice(req,res){const db=firebase().db,doc=await db.collection('devices').doc(req.params.deviceId).get();if(!doc.exists)throw httpError('NOT_FOUND',404);res.json({...safeDevice(clean(doc)),access:await accessLevel(db,req.user,doc.id)})}
 export async function registerDevice(req,res){const input=validate(newDevice,req.body);const {db}=firebase();const id=input.deviceId;
- const secret=makeKey(),qrCredential=makeKey();const pepper=process.env.DEVICE_KEY_PEPPER;const hash=keyHash(secret,pepper);
+ const secret=makeKey(),qrCredential=publicMonitoring()?null:makeKey();const pepper=process.env.DEVICE_KEY_PEPPER;const hash=keyHash(secret,pepper);
  await db.runTransaction(async tx=>{const ref=db.collection('devices').doc(id),cref=db.collection('deviceCredentials').doc(id);if((await tx.get(ref)).exists)throw httpError('DEVICE_EXISTS',409);
  tx.create(ref,{...input,status:'ACTIVE',registeredAt:now(),lastSeenAt:null,lastMeasurementAt:null,latestClassification:null,confidence:null});
-  tx.create(cref,{keyHash:hash,qrHash:qrDigest(qrCredential),enabled:true,rotatedAt:now()});
+  tx.create(cref,{keyHash:hash,...(qrCredential?{qrHash:qrDigest(qrCredential)}:{}),enabled:true,rotatedAt:now()});
  tx.create(ref.collection('config').doc('current'),{...CONFIG_DEFAULT,configVersion:1,updatedAt:now()});
  queueRefresh(tx,db,{deviceId:id,resource:'device'});
- });res.status(201).json({deviceId:id,deviceKey:secret,qrPayload:{v:3,deviceId:id,credential:qrCredential},warning:'Store the device key only in factory provisioning. Print the private QR credential on a protected label.'});
+ });res.status(201).json({deviceId:id,deviceKey:secret,qrPayload:qrCredential?{v:3,deviceId:id,credential:qrCredential}:{v:1,deviceId:id},warning:qrCredential?'Store the device key only in factory provisioning. Print the private QR credential on a protected label.':'Keep the device key private. The QR contains only the public device ID.'});
 }
 export {inviteViewer,myInvitations,acceptInvitation,revokeViewer};
 export async function updateDevice(req,res){
@@ -89,7 +90,7 @@ export async function updateDevice(req,res){
  await db.runTransaction(async tx=>{
   const [device,cred]=await Promise.all([tx.get(ref),p.status?tx.get(credential):Promise.resolve(null)]);
   if(!device.exists)throw httpError('NOT_FOUND',404);
-  if(device.data().ownerUid)throw httpError('DEVICE_OWNED',403);
+  if(!publicMonitoring()&&device.data().ownerUid)throw httpError('DEVICE_OWNED',403);
   if(p.status&&!cred.exists)throw httpError('DEVICE_CREDENTIALS_MISSING',409);
   tx.update(ref,{...p,updatedAt:now()});
   if(p.status)tx.update(credential,{enabled:p.status==='ACTIVE'});
@@ -103,7 +104,7 @@ export async function rotateKey(req,res){
  await db.runTransaction(async tx=>{
   const [dev,cred]=await Promise.all([tx.get(device),tx.get(ref)]);
   if(!dev.exists||!cred.exists)throw httpError('NOT_FOUND',404);
-  if(dev.data().ownerUid)throw httpError('DEVICE_OWNED',403);
+  if(!publicMonitoring()&&dev.data().ownerUid)throw httpError('DEVICE_OWNED',403);
   tx.update(ref,{keyHash:keyHash(secret,process.env.DEVICE_KEY_PEPPER),rotatedAt:now(),enabled:dev.data().status==='ACTIVE'});
  });
  res.json({deviceId:id,deviceKey:secret,warning:'Old key is immediately revoked; store the new key securely.'});
@@ -191,7 +192,7 @@ export async function ingestHealth(req,res){
  const stored=await ref.get();
  res.status(replay?200:201).json({accepted:true,duplicate:replay,healthId:h.healthId,receivedAt:stored.data()?.receivedAt});
 }
-export async function history(req,res){res.json(await listPage(firebase().db.collection('devices').doc(req.params.deviceId).collection('measurements'),req,'measuredAt'))}
+export async function history(req,res){res.json(await listPage(firebase().db.collection('devices').doc(req.params.deviceId).collection('measurements'),req,publicMonitoring()?'receivedAt':'measuredAt'))}
 export async function latest(req,res){const dev=await firebase().db.collection('devices').doc(req.params.deviceId).get();if(!dev.exists)throw httpError('NOT_FOUND',404);const id=dev.data().latestMeasurementId;if(!id)throw httpError('NO_MEASUREMENTS',404);const doc=await dev.ref.collection('measurements').doc(id).get();res.json(clean(doc))}
 export async function healthHistory(req,res){res.json(await listPage(firebase().db.collection('devices').doc(req.params.deviceId).collection('health'),req,'measuredAt'))}
 export async function deviceConfig(req,res){const doc=await firebase().db.collection('devices').doc(req.deviceId).collection('config').doc('current').get();if(!doc.exists)throw httpError('NOT_FOUND',404);res.json(doc.data())}

@@ -1,9 +1,16 @@
 import {httpError} from './domain.js';
+import {publicMonitoring} from './monitoring-mode.js';
+import {subscriptionRef} from './subscriptions.js';
 
 // Ownership and accepted viewer grants are the only customer access sources.
 export async function accessLevel(db,user,id,tx=null){
  const ref=db.collection('devices').doc(id),device=await (tx?tx.get(ref):ref.get());
  if(!device.exists)return 'NONE';
+ if(publicMonitoring()){
+  if(!user?.uid)return 'NONE';
+  const sub=subscriptionRef(db,user.uid,id);
+  return (await (tx?tx.get(sub):sub.get())).exists?'VIEWER':'NONE';
+ }
  if(device.data().ownerUid){
   if(device.data().ownerUid===user?.uid)return 'OWNER';
   if(!user?.uid)return 'NONE';
@@ -22,6 +29,11 @@ export async function requireAccess(db,user,id,kind='READ',tx=null){
 }
 
 export async function accessibleDeviceAccess(db,user){
+ if(publicMonitoring()){
+  const subscriptions=await db.collection('users').doc(user.uid).collection('monitoredDevices').get();
+  const devices=await Promise.all(subscriptions.docs.map(async sub=>({id:sub.id,access:await accessLevel(db,user,sub.id)})));
+  return devices.filter(item=>item.access!=='NONE');
+ }
  const ids=new Set();
  // These two independent identity-scoped Firestore reads were sequential.
  // Read them concurrently while still verifying each candidate below.

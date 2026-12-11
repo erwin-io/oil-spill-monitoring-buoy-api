@@ -7,6 +7,9 @@ import swaggerUi from 'swagger-ui-express';
 import swagger from './swagger.js';
 import {randomUUID} from 'node:crypto';
 import * as h from './handlers.js';
+import {publicMonitoring} from './monitoring-mode.js';
+import * as subscriptions from './subscriptions.js';
+import {ingestOptical} from './optical.js';
 import * as transfer from './transfer.js';
 import * as pairing from './pairing-v3.js';
 import * as sessions from './push-sessions.js';
@@ -49,6 +52,19 @@ app.use(rateLimit({windowMs:60000,limit:120,standardHeaders:'draft-7',legacyHead
 const R=(m,path,...handlers)=>app[m](path,...handlers.map(fn=>fn.length===3?fn:asyncRoute(fn)));
 R('get','/health',h.readiness);R('get','/swagger.json',(req,res)=>res.json(swagger));app.use('/swagger',swaggerUi.serve,swaggerUi.setup(swagger));
 const p='/api/v1';
+// Staged cutover blocks ownership mutations without deleting historical records.
+app.use(p,(req,res,next)=>{
+ if(!publicMonitoring())return next();
+ const path=req.path;
+ if(/^\/devices\/[^/]+\/(?:qr-credential|pair-intents|ownership|invitations|viewers|transfer)(?:\/|$)/.test(path)||
+    /^\/device\/pairing-/.test(path))return next(httpError('OWNERSHIP_RETIRED',410));
+ if(req.method==='GET'&&(path==='/invitations'||path==='/transfers/incoming'))
+  return userAuth(req,res,err=>err?next(err):res.json({items:[]}));
+ if((req.method==='PUT'&&/^\/devices\/[^/]+\/config$/.test(path))||
+    (req.method==='PATCH'&&/^\/alerts\/[^/]+\/acknowledge$/.test(path)))
+  return next(httpError('READ_ONLY_MONITORING',403));
+ next();
+});
 // A warm-instance cache never bypasses Firebase token/profile validation.
 // Lists also re-check current ownership/sharing on every cache hit, to avoid
 // exposing stale devices after a revocation or transfer.
@@ -88,6 +104,10 @@ R('post',p+'/auth/bootstrap',distributedRateLimit('bootstrap',30),invalidating(i
 R('patch',p+'/auth/me',userAuth,distributedRateLimit('user_change',60),invalidating(invalidateUser,h.updateOwnProfile));
 R('put',p+'/auth/avatar',userAuth,distributedRateLimit('avatar_upload',12),express.raw({type:['image/jpeg','image/png','image/webp'],limit:'2mb'}),invalidating(invalidateUser,avatar.putAvatar));
 R('delete',p+'/auth/avatar',userAuth,distributedRateLimit('avatar_delete',6),invalidating(invalidateUser,avatar.deleteAvatar));
+R('get',p+'/monitoring/config',userAuth,(req,res)=>res.json({publicMonitoring:publicMonitoring()}));
+R('put',p+'/devices/:deviceId/subscription',userAuth,subscriptions.monitoringEnabled,distributedRateLimit('subscription',30),invalidating(invalidateUser,subscriptions.subscribe));
+R('delete',p+'/devices/:deviceId/subscription',userAuth,subscriptions.monitoringEnabled,distributedRateLimit('subscription',30),invalidating(invalidateUser,subscriptions.unsubscribe));
+R('post',p+'/device/optical-measurements',deviceAuth,subscriptions.monitoringEnabled,distributedRateLimit('telemetry',240),invalidating(invalidateDevice,ingestOptical));
 R('get',p+'/devices',userAuth,cached('devices',20000,h.listDevices,validateMembership));R('post',p+'/devices',userAuth,requireRole('ADMIN'),distributedRateLimit('user_change',60),invalidating(()=>['scope:devices','scope:alerts'],h.registerDevice));
 R('get',p+'/devices/:deviceId',userAuth,deviceScope,cached('device',20000,h.getDevice,validateDeviceAccess));R('patch',p+'/devices/:deviceId',userAuth,requireRole('ADMIN'),distributedRateLimit('user_change',60),invalidating(invalidateDevice,h.updateDevice));
 R('post',p+'/devices/:deviceId/rotate-key',userAuth,requireRole('ADMIN'),distributedRateLimit('user_change',60),invalidating(invalidateDevice,h.rotateKey));
