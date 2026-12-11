@@ -1,5 +1,5 @@
-# Public monitoring POC cutover (staged)
-Enable BLUEGUARD_PUBLIC_MONITORING=true only after deploying compatible Android code and validating the Firebase environment. Default false retains the old behavior; existing ownership records are not deleted or silently converted. Existing users may rescan the public QR to subscribe. No production migration is performed by this commit.
+# Public monitoring POC production cutover
+Public monitoring defaults to enabled in Vercel production (VERCEL_ENV or VERCEL_TARGET_ENV production). Local and preview environments remain disabled unless BLUEGUARD_PUBLIC_MONITORING=true. An explicit BLUEGUARD_PUBLIC_MONITORING=false overrides production and rolls back the feature; existing ownership records are not deleted or silently converted. Existing users may rescan the public QR to subscribe. No production migration is performed by this commit.
 - GET /api/v1/monitoring/config returns publicMonitoring.
 - PUT and DELETE /api/v1/devices/:deviceId/subscription (Firebase authenticated; empty body). The user's own monitoredDevices subcollection stores one document per buoy. Add works for ACTIVE registered devices regardless of network status or another user's subscription. Remove is idempotent and never deletes device or history.
 - Public QR: {"v":1,"deviceId":"BG-1"}. No credential or secret. Admin registration still returns a distinct device key for private factory provisioning.
