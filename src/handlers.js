@@ -13,7 +13,7 @@ const stable=x=>Array.isArray(x)?'['+x.map(stable).join(',')+']':x&&typeof x==='
 const digest=x=>createHash('sha256').update(stable(x)).digest('hex');
 const maxPage=(n,def=30)=>Math.min(100,Math.max(1,Number.isInteger(Number(n))?Number(n):def));
 const clean=d=>({id:d.id,...d.data()});
-const safeDevice=d=>{const {keyHash:_,ownerUid:__,...rest}=d;return rest};
+const safeDevice=d=>{const {keyHash:_,ownerUid:__,...rest}=d;return {...rest,...(publicMonitoring()?{publicMonitoring:true}:{})}};
 const parseQuery=(req)=>({limit:maxPage(req.query.limit),startAfter:req.query.cursor});
 async function listPage(collection,req,sort='measuredAt'){
  const {limit,startAfter}=parseQuery(req);
@@ -38,9 +38,9 @@ export async function bootstrap(req,res){
  const ref=db.collection('users').doc(id.uid);
  await db.runTransaction(async tx=>{const snap=await tx.get(ref);if(!snap.exists){tx.create(ref,{email:id.email,displayName:id.name??id.email.split('@')[0],role:'VIEWER',status:'ACTIVE',allowedDeviceIds:[],createdAt:now()})}else if(snap.data().status!=='ACTIVE'){throw httpError('ACCOUNT_DISABLED',403)}});
  const p=(await ref.get()).data(),accessible=await accessibleDeviceIds(db,{...p,uid:id.uid});
- res.json({uid:id.uid,email:p.email,displayName:p.displayName,role:p.role,status:p.status,avatarUrl:p.avatarUrl??null,allowedDeviceIds:accessible,accessibleDeviceIds:accessible});
+ res.json({uid:id.uid,email:p.email,displayName:p.displayName,role:p.role,status:p.status,avatarUrl:p.avatarUrl??null,allowedDeviceIds:accessible,accessibleDeviceIds:accessible,...(publicMonitoring()?{publicMonitoring:true}:{})});
 }
-export async function me(req,res){const {uid,role,status,email,displayName}=req.user,accessible=await accessibleDeviceIds(firebase().db,req.user);req.cacheDeviceIds=accessible;res.json({uid,role,status,email,displayName,avatarUrl:req.user.avatarUrl??null,allowedDeviceIds:accessible,accessibleDeviceIds:accessible})}
+export async function me(req,res){const {uid,role,status,email,displayName}=req.user,accessible=await accessibleDeviceIds(firebase().db,req.user);req.cacheDeviceIds=accessible;res.json({uid,role,status,email,displayName,avatarUrl:req.user.avatarUrl??null,allowedDeviceIds:accessible,accessibleDeviceIds:accessible,...(publicMonitoring()?{publicMonitoring:true}:{})})}
 export async function updateOwnProfile(req,res){
  const {displayName}=validate(profileEdit,req.body);
  const db=firebase().db,ref=db.collection('users').doc(req.user.uid);
@@ -53,7 +53,7 @@ export async function updateOwnProfile(req,res){
  const profile=await ref.get();
  const allowedDeviceIds=await accessibleDeviceIds(db,{...profile.data(),uid:req.user.uid});
  res.json({uid:req.user.uid,email:profile.data().email,role:profile.data().role,status:profile.data().status,
-  displayName:profile.data().displayName,avatarUrl:profile.data().avatarUrl??null,allowedDeviceIds,accessibleDeviceIds:allowedDeviceIds});
+  displayName:profile.data().displayName,avatarUrl:profile.data().avatarUrl??null,allowedDeviceIds,accessibleDeviceIds:allowedDeviceIds,...(publicMonitoring()?{publicMonitoring:true}:{})});
 }
 export async function listDevices(req,res){
  const db=firebase().db,limit=maxPage(req.query.limit,100);
