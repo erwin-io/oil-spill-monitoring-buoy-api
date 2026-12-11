@@ -55,11 +55,12 @@ const p='/api/v1';
 // Staged cutover blocks ownership mutations without deleting historical records.
 app.use(p,(req,res,next)=>{
  if(!publicMonitoring())return next();
- const path=req.path;
+ const path=req.path.toLowerCase().replace(/\/+$/,'')||'/';
  if(/^\/devices\/[^/]+\/(?:qr-credential|pair-intents|ownership|invitations|viewers|transfer)(?:\/|$)/.test(path)||
     /^\/device\/pairing-/.test(path))return next(httpError('OWNERSHIP_RETIRED',410));
  if(req.method==='GET'&&(path==='/invitations'||path==='/transfers/incoming'))
   return userAuth(req,res,err=>err?next(err):res.json({items:[]}));
+ if(req.method==='POST'&&path==='/device/measurements')return next(httpError('LEGACY_TELEMETRY_RETIRED',410));
  if((req.method==='PUT'&&/^\/devices\/[^/]+\/config$/.test(path))||
     (req.method==='PATCH'&&/^\/alerts\/[^/]+\/acknowledge$/.test(path)))
   return next(httpError('READ_ONLY_MONITORING',403));
