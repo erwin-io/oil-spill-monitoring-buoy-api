@@ -8,12 +8,13 @@ import {inviteViewer,myInvitations,acceptInvitation,revokeViewer} from './sharin
 import {queueRefresh} from './realtime-refresh.js';
 import {qrDigest} from './pairing-v3-core.js';
 import {publicMonitoring} from './monitoring-mode.js';
+import {presentReading,presentDevice,readingOrder} from './oil-status.js';
 const now=()=>new Date().toISOString();
 const stable=x=>Array.isArray(x)?'['+x.map(stable).join(',')+']':x&&typeof x==='object'?'{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+stable(x[k])).join(',')+'}':JSON.stringify(x);
 const digest=x=>createHash('sha256').update(stable(x)).digest('hex');
 const maxPage=(n,def=30)=>Math.min(100,Math.max(1,Number.isInteger(Number(n))?Number(n):def));
 const clean=d=>({id:d.id,...d.data()});
-const safeDevice=d=>{const {keyHash:_,ownerUid:__,...rest}=d;return {...rest,...(publicMonitoring()?{publicMonitoring:true}:{})}};
+const safeDevice=d=>{const {keyHash:_,ownerUid:__,...rest}=d;return presentDevice({...rest,...(publicMonitoring()?{publicMonitoring:true}:{})})};
 const parseQuery=(req)=>({limit:maxPage(req.query.limit),startAfter:req.query.cursor});
 async function listPage(collection,req,sort='measuredAt'){
  const {limit,startAfter}=parseQuery(req);
@@ -192,8 +193,13 @@ export async function ingestHealth(req,res){
  const stored=await ref.get();
  res.status(replay?200:201).json({accepted:true,duplicate:replay,healthId:h.healthId,receivedAt:stored.data()?.receivedAt});
 }
-export async function history(req,res){res.json(await listPage(firebase().db.collection('devices').doc(req.params.deviceId).collection('measurements'),req,publicMonitoring()?'receivedAt':'measuredAt'))}
-export async function latest(req,res){const dev=await firebase().db.collection('devices').doc(req.params.deviceId).get();if(!dev.exists)throw httpError('NOT_FOUND',404);const id=dev.data().latestMeasurementId;if(!id)throw httpError('NO_MEASUREMENTS',404);const doc=await dev.ref.collection('measurements').doc(id).get();res.json(clean(doc))}
+export async function history(req,res){
+ const sort=readingOrder(req.query.order,publicMonitoring()?'receivedAt':'measuredAt');
+ if(!sort)throw httpError('INVALID_READING_ORDER',400);
+ const page=await listPage(firebase().db.collection('devices').doc(req.params.deviceId).collection('measurements'),req,sort);
+ res.json({...page,items:page.items.map(presentReading)});
+}
+export async function latest(req,res){const dev=await firebase().db.collection('devices').doc(req.params.deviceId).get();if(!dev.exists)throw httpError('NOT_FOUND',404);const id=dev.data().latestMeasurementId;if(!id)throw httpError('NO_MEASUREMENTS',404);const doc=await dev.ref.collection('measurements').doc(id).get();res.json(presentReading(clean(doc)))}
 export async function healthHistory(req,res){res.json(await listPage(firebase().db.collection('devices').doc(req.params.deviceId).collection('health'),req,'measuredAt'))}
 export async function deviceConfig(req,res){const doc=await firebase().db.collection('devices').doc(req.deviceId).collection('config').doc('current').get();if(!doc.exists)throw httpError('NOT_FOUND',404);res.json(doc.data())}
 export async function userConfig(req,res){const doc=await firebase().db.collection('devices').doc(req.params.deviceId).collection('config').doc('current').get();if(!doc.exists)throw httpError('NOT_FOUND',404);res.json(doc.data())}

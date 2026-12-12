@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {opticalMeasurement,storeOptical} from '../src/optical.js';
+import {presentReading,presentDevice,readingOrder} from '../src/oil-status.js';
 import {changeSubscription} from '../src/subscriptions.js';
 import {accessLevel,accessibleDeviceAccess} from '../src/access.js';
 
@@ -23,7 +24,7 @@ test('idempotent ingest: no duplicate event or false oil claim',async()=>{
  const input={...record,classification:'PETROLEUM_OIL'};
  assert.equal((await storeOptical(db,'BG-1',input)).duplicate,false);
  assert.equal((await storeOptical(db,'BG-1',input)).duplicate,true);
- assert.equal(rows.get('devices/BG-1/measurements/sample-1').classification,'INCONCLUSIVE');
+ assert.equal(rows.get('devices/BG-1/measurements/sample-1').classification,'OIL_CHECK_UNVERIFIED');
  assert.equal(rows.get('devices/BG-1/measurements/sample-1').measuredAt,null);
  assert.equal([...rows.keys()].filter(k=>k.startsWith('notificationOutbox/')).length,1);
  await assert.rejects(storeOptical(db,'BG-1',{...input,uptimeTicksMs:61000}),{code:'MEASUREMENT_CONFLICT'});
@@ -44,4 +45,30 @@ test('two independent subscriptions; remove only one user; retain device and mea
   assert(rows.has('devices/BG-1/measurements/sample-1'));
   await assert.rejects(changeSubscription(db,'A','missing',true),{code:'DEVICE_NOT_AVAILABLE'});
  }finally{if(old===undefined)delete process.env.BLUEGUARD_PUBLIC_MONITORING;else process.env.BLUEGUARD_PUBLIC_MONITORING=old}
+});
+
+test('pilot statuses reflect actual rejected quality, not a binary oil claim',async()=>{
+ const {db,rows}=memory();
+ const input={...record,classification:'OIL_CHECK_RETEST',qualityFlags:['MODEL_NOT_VALIDATED','LOW_MODEL_CONFIDENCE'],oilSignal:'OIL_LIKE_SIGNAL'};
+ assert(opticalMeasurement.safeParse(input).success);
+ await storeOptical(db,'BG-1',input);
+ const stored=rows.get('devices/BG-1/measurements/sample-1');
+ assert.equal(stored.classification,'OIL_CHECK_RETEST');
+ assert.equal(stored.oilSignal,'OIL_LIKE_SIGNAL');
+ assert.equal(rows.get('devices/BG-1').latestClassification,'OIL_CHECK_RETEST');
+ assert.equal((await storeOptical(db,'BG-1',input)).duplicate,true);
+ assert.equal([...rows.keys()].filter(k=>k.startsWith('notificationOutbox/')).length,1);
+});
+test('historical V7 reads translate old classifications without modifying stored data or guessing oil',()=>{
+ const old={...record,reportedClassification:'INCONCLUSIVE',qualityFlags:['SPECTRUM_OUTSIDE_TRAINING_RANGE']};
+ const view=presentReading(old);
+ assert.equal(view.classification,'OIL_CHECK_RETEST');
+ assert.equal(view.reportedClassification,'OIL_CHECK_RETEST');
+ assert.equal(old.classification,'INCONCLUSIVE');
+ assert.equal(view.oilSignal,undefined);
+ assert.equal(presentReading({...record,classification:'NORMAL'}).classification,'OIL_CHECK_UNVERIFIED');
+ assert.equal(presentDevice({latestMeasurementSchema:7,latestClassification:'INCONCLUSIVE'}).latestClassification,'OIL_CHECK_UNVERIFIED');
+ assert.equal(readingOrder('measuredAt','receivedAt'),'measuredAt');
+ assert.equal(readingOrder(undefined,'receivedAt'),'receivedAt');
+ assert.equal(readingOrder('bad','receivedAt'),null);
 });

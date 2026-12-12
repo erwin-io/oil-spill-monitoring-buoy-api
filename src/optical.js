@@ -3,6 +3,7 @@ import {z} from 'zod';
 import {deviceId,validate} from './schemas.js';
 import {firebase} from './firebase.js';
 import {httpError} from './domain.js';
+import {pilotOilStatus} from './oil-status.js';
 
 const channel=z.number().finite().min(0).lt(65535);
 export const opticalMeasurement=z.object({
@@ -13,8 +14,9 @@ export const opticalMeasurement=z.object({
  opticalProfile:z.object({gainCode:z.literal(9),atime:z.literal(119),astep:z.literal(599)}).strict(),
  uvOn:z.object({f1:channel,f2:channel,f3:channel,f4:channel,f5:channel,f6:channel,f7:channel,f8:channel}).strict(),
  repeatCount:z.literal(5),
- classification:z.enum(['NORMAL','PETROLEUM_OIL','INTERFERENCE','INCONCLUSIVE']),
- qualityFlags:z.array(z.string().min(1).max(80)).max(20)
+ classification:z.enum(['NORMAL','PETROLEUM_OIL','INTERFERENCE','INCONCLUSIVE','OIL_CHECK_RETEST','OIL_CHECK_UNVERIFIED']),
+ qualityFlags:z.array(z.string().min(1).max(80)).max(20),
+ oilSignal:z.enum(['OIL_LIKE_SIGNAL','NO_OIL_LIKE_SIGNAL']).optional()
 }).strict();
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
@@ -29,6 +31,7 @@ export async function storeOptical(db,id,input,receivedAt=new Date().toISOString
  const device=db.collection('devices').doc(id);
  const sample=device.collection('measurements').doc(m.measurementId);
  const payloadDigest=hash(m);
+ const classification=pilotOilStatus(m.qualityFlags,m.classification);
  const job=db.collection('notificationOutbox').doc('optical_'+hash([id,m.measurementId]));
  let duplicate=false,acceptedAt=receivedAt;
  await db.runTransaction(async tx=>{
@@ -40,7 +43,7 @@ export async function storeOptical(db,id,input,receivedAt=new Date().toISOString
   }
   // Reset closure variables on transaction retries.
   duplicate=false;acceptedAt=receivedAt;
-  tx.create(sample,{...m,reportedClassification:m.classification,classification:'INCONCLUSIVE',
+  tx.create(sample,{...m,reportedClassification:m.classification,classification,
    deviceId:id,receivedAt,payloadDigest,source:'RAW_SEAWATER'});
   const previous=target.data();
   const previousTime=Date.parse(previous.lastMeasurementAt??'');
@@ -50,7 +53,7 @@ export async function storeOptical(db,id,input,receivedAt=new Date().toISOString
    (Number.isFinite(nextTime)&&nextTime>=previousTime);
   tx.update(device,{lastSeenAt:receivedAt,...(latest?{
    lastMeasurementAt:m.measuredAt,latestMeasurementId:m.measurementId,
-   latestClassification:'INCONCLUSIVE',confidence:null,totalFluorescence:null,
+   latestClassification:classification,latestQualityFlags:m.qualityFlags,confidence:null,totalFluorescence:null,
    latestMeasurementSchema:7
   }:{})});
   tx.create(job,{type:'measurement.created',deviceId:id,payload:{deviceId:id,measurementId:m.measurementId},

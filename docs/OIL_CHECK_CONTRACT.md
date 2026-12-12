@@ -1,0 +1,8 @@
+# V7 oil-check status rework
+Deploy API before new firmware. This additive V7 contract accepts legacy queued payloads unchanged and adds OIL_CHECK_RETEST and OIL_CHECK_UNVERIFIED. Hash the original validated input as before; never rewrite pending or historical documents. New Firestore documents store the server-controlled classification. Read presenters translate existing V7 records and summary fields without a bulk migration. Legacy V6 data is unaffected.
+- OIL_CHECK_RETEST: the reading is unsuitable (outside training range, low confidence, invalid input, sensor error, saturation, or device explicitly reports retest). Display "Oil check: retest needed".
+- OIL_CHECK_UNVERIFIED: a sample was collected but the model and/or hardware checks are not independently verified. Display "Oil check: not verified".
+- Optional oilSignal: OIL_LIKE_SIGNAL or NO_OIL_LIKE_SIGNAL, the device's actual experimental binary candidate, not an official result. Display only as preliminary, never confirm clean water or generate oil alerts. Missing for historical records; never invent it. No confidence percentage.
+- All V7 official results remain non-confirmatory regardless of device input or bench approval. Future validated results require an explicit separate validation policy.
+- GET /api/v1/devices/:id/measurements?order=measuredAt sorts by actual collection timestamp; nulls are last, receipt time still visible. Default order remains compatible (receivedAt in public mode). Continue with the same order and cursor. No new endpoint or new index required for ordinary single-field indexing; confirm production query.
+- Old data stays intact; no production migration. App and device update after API deployment and acceptance checks.
