@@ -6,3 +6,5 @@ Deploy API before new firmware. This additive V7 contract accepts legacy queued 
 - All V7 official results remain non-confirmatory regardless of device input or bench approval. Future validated results require an explicit separate validation policy.
 - GET /api/v1/devices/:id/measurements?order=measuredAt sorts by actual collection timestamp; nulls are last, receipt time still visible. Default order remains compatible (receivedAt in public mode). Continue with the same order and cursor. No new endpoint or new index required for ordinary single-field indexing; confirm production query.
 - Old data stays intact; no production migration. App and device update after API deployment and acceptance checks.
+
+The consumer read response also provides oilCheckLabel / latestOilCheckLabel. Historic V7 device summaries missing quality flags consult the referenced latest measurement, without modifying Firestore. The old reportedClassification remains preserved at rest for legacy uploads; the read view exposes a non-confirmatory canonical code. Legacy non-V7 records retain their contract for compatibility.

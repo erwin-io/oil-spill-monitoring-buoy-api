@@ -63,11 +63,13 @@ test('historical V7 reads translate old classifications without modifying stored
  const old={...record,reportedClassification:'INCONCLUSIVE',qualityFlags:['SPECTRUM_OUTSIDE_TRAINING_RANGE']};
  const view=presentReading(old);
  assert.equal(view.classification,'OIL_CHECK_RETEST');
+ assert.equal(view.oilCheckLabel,'Oil check: retest needed');
  assert.equal(view.reportedClassification,'OIL_CHECK_RETEST');
  assert.equal(old.classification,'INCONCLUSIVE');
  assert.equal(view.oilSignal,undefined);
  assert.equal(presentReading({...record,classification:'NORMAL'}).classification,'OIL_CHECK_UNVERIFIED');
  assert.equal(presentDevice({latestMeasurementSchema:7,latestClassification:'INCONCLUSIVE'}).latestClassification,'OIL_CHECK_UNVERIFIED');
+ assert.equal(presentDevice({latestMeasurementSchema:7,latestClassification:'INCONCLUSIVE'},old).latestClassification,'OIL_CHECK_RETEST');
  assert.equal(readingOrder('measuredAt','receivedAt'),'measuredAt');
  assert.equal(readingOrder(undefined,'receivedAt'),'receivedAt');
  assert.equal(readingOrder('bad','receivedAt'),null);

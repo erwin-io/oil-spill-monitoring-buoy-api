@@ -29,9 +29,9 @@ Existing auth, internal jobs, push and device V1 routes remain compatible. Do no
 
 Example reading DTO (illustrative):
 ```json
-{"id":"reading-123","buoyId":"123456","buoyName":"BlueGuard Buoy 001","result":"UNDETERMINED","measuredAt":null,"receivedAt":"2026-12-12T12:18:20Z"}
+{"id":"reading-123","buoyId":"123456","buoyName":"BlueGuard Buoy 001","result":"OIL_CHECK_RETEST","measuredAt":null,"receivedAt":"2026-12-12T12:18:20Z"}
 ```
-Result enum NO_OIL_DETECTED, POSSIBLE_OIL, UNDETERMINED. No reading is a separate buoy-summary state AWAITING_READING, not a fabricated measurement. V7 remains UNDETERMINED; a validated future model requires explicit validation policy before changing official results or alerts. Connectivity ONLINE/OFFLINE/NEVER_SEEN/DISABLED independent of reading result. Maintenance state only if actually reported. No ppm or model confidence invented. Use UTC ISO dates, nullable fields, consistent {items,nextCursor} for lists, documented stable error codes with human-readable messages and requestId (preserve old errors for V1). Do not return device keys or owner data.
+Proposed result enum NO_OIL_DETECTED, POSSIBLE_OIL, OIL_CHECK_RETEST, OIL_CHECK_UNVERIFIED; V7 current V1 contract uses the two OIL_CHECK codes. No reading is a separate buoy-summary state AWAITING_READING, not a fabricated measurement. V7 remains non-confirmatory; a validated future model requires explicit validation policy before changing official results or alerts. Connectivity ONLINE/OFFLINE/NEVER_SEEN/DISABLED independent of reading result. Maintenance state only if actually reported. No ppm or model confidence invented. Use UTC ISO dates, nullable fields, consistent {items,nextCursor} for lists, documented stable error codes with human-readable messages and requestId (preserve old errors for V1). Do not return device keys or owner data.
 
 ## Proposed code layout
 src/app.js (composition), routes/{auth,buoys,readings,alerts,device,admin,internal}.js, services/{monitoring,readings,subscriptions,alerts}.js, repositories/ (Firestore queries), middleware/ (auth/access/rate limits/error/cache), validation/ and presenters/ (consumer DTOs). Start with extracting existing code, not new duplicated handlers. Existing src/optical.js ingestion remains authoritative until safe migration.

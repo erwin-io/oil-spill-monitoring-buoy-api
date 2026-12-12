@@ -4,20 +4,26 @@ export function pilotOilStatus(flags=[],reported){
  return reported==='OIL_CHECK_RETEST'||(Array.isArray(flags)&&flags.some(flag=>retestFlags.has(flag)))
   ?'OIL_CHECK_RETEST':'OIL_CHECK_UNVERIFIED';
 }
+export function oilCheckLabel(status){
+ return status==='OIL_CHECK_RETEST'?'Oil check: retest needed':'Oil check: not verified';
+}
 export function presentReading(record){
  if(record.schemaVersion!==7)return record;
  const classification=pilotOilStatus(record.qualityFlags,record.classification);
  // Old reports and hashes remain intact in Firestore. Only the read view
  // translates old wire codes; never infer a signal from old spectral counts.
  const {reportedClassification,...rest}=record;
- return {...rest,classification,
+ return {...rest,classification,oilCheckLabel:oilCheckLabel(classification),
   ...(reportedClassification!==undefined?{reportedClassification:
    ['NORMAL','PETROLEUM_OIL','INTERFERENCE','INCONCLUSIVE'].includes(reportedClassification)
     ?pilotOilStatus(record.qualityFlags,classification):pilotOilStatus(record.qualityFlags,reportedClassification)}:{})};
 }
-export function presentDevice(device){
+export function presentDevice(device,latest){
  if(device.latestMeasurementSchema!==7||!device.latestClassification)return device;
- return {...device,latestClassification:pilotOilStatus(device.latestQualityFlags,device.latestClassification)};
+ const flags=device.latestQualityFlags??(latest?.schemaVersion===7?latest.qualityFlags:undefined);
+ const classification=pilotOilStatus(flags,device.latestClassification);
+ return {...device,latestClassification:classification,latestOilCheckLabel:oilCheckLabel(classification),
+  ...(flags?{latestQualityFlags:flags}:{})};
 }
 export function readingOrder(value,fallback){
  if(value===undefined)return fallback;

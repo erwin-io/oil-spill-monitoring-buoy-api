@@ -14,7 +14,19 @@ const stable=x=>Array.isArray(x)?'['+x.map(stable).join(',')+']':x&&typeof x==='
 const digest=x=>createHash('sha256').update(stable(x)).digest('hex');
 const maxPage=(n,def=30)=>Math.min(100,Math.max(1,Number.isInteger(Number(n))?Number(n):def));
 const clean=d=>({id:d.id,...d.data()});
-const safeDevice=d=>{const {keyHash:_,ownerUid:__,...rest}=d;return presentDevice({...rest,...(publicMonitoring()?{publicMonitoring:true}:{})})};
+const safeDevice=(d,latest)=>{const {keyHash:_,ownerUid:__,...rest}=d;return presentDevice({...rest,...(publicMonitoring()?{publicMonitoring:true}:{})},latest)};
+async function deviceSummary(doc){
+ const d=clean(doc);
+ // Historic V7 summaries predate latestQualityFlags. Read the existing
+ // latest measurement only for those old summaries; never rewrite it.
+ let latest;
+ if(d.latestMeasurementSchema===7&&d.latestMeasurementId&&!Array.isArray(d.latestQualityFlags)
+    &&d.latestClassification==='INCONCLUSIVE'){
+  const sample=await doc.ref.collection('measurements').doc(d.latestMeasurementId).get();
+  if(sample.exists)latest=sample.data();
+ }
+ return safeDevice(d,latest);
+}
 const parseQuery=(req)=>({limit:maxPage(req.query.limit),startAfter:req.query.cursor});
 async function listPage(collection,req,sort='measuredAt'){
  const {limit,startAfter}=parseQuery(req);
@@ -71,10 +83,10 @@ export async function listDevices(req,res){
  const visible=docs.filter(d=>d.exists);
  // Reuse the freshly verified access levels, rather than doing another
  // device/viewer Firestore lookup for every returned list item.
- res.json({items:visible.map(d=>({...safeDevice(clean(d)),access:accessById.get(d.id)})),
+ res.json({items:await Promise.all(visible.map(async d=>({...await deviceSummary(d),access:accessById.get(d.id)}))),
   nextCursor:remaining?pageIds.at(-1):null});
 }
-export async function getDevice(req,res){const db=firebase().db,doc=await db.collection('devices').doc(req.params.deviceId).get();if(!doc.exists)throw httpError('NOT_FOUND',404);res.json({...safeDevice(clean(doc)),access:await accessLevel(db,req.user,doc.id)})}
+export async function getDevice(req,res){const db=firebase().db,doc=await db.collection('devices').doc(req.params.deviceId).get();if(!doc.exists)throw httpError('NOT_FOUND',404);res.json({...await deviceSummary(doc),access:await accessLevel(db,req.user,doc.id)})}
 export async function registerDevice(req,res){const input=validate(newDevice,req.body);const {db}=firebase();const id=input.deviceId;
  const secret=makeKey(),qrCredential=publicMonitoring()?null:makeKey();const pepper=process.env.DEVICE_KEY_PEPPER;const hash=keyHash(secret,pepper);
  await db.runTransaction(async tx=>{const ref=db.collection('devices').doc(id),cref=db.collection('deviceCredentials').doc(id);if((await tx.get(ref)).exists)throw httpError('DEVICE_EXISTS',409);
