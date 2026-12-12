@@ -36,7 +36,7 @@ test('public monitoring V2 scoped dashboard, chronological pages, filters, histo
  };
  try{
   const dash=await call('/dashboard');assert.equal(dash.status,200);assert.equal(dash.body.buoyCount,2);assert.equal(dash.body.recentReadings.length,3);
-  assert.equal(dash.body.openAlertCount,0);
+  assert.equal(dash.body.openAlertCount,0);assert.equal(dash.body.readingOrder,'measuredAt');assert.equal(dash.body.recentReadings.at(-1).measuredAt,null);
   assert.deepEqual((await call('/buoys',outsider)).body.items,[]);
   const first=await call('/readings?order=measuredAt&limit=1');assert.equal(first.status,200);assert.equal(first.body.items[0].buoyId,ids[1]);
   const second=await call('/readings?order=measuredAt&limit=1&cursor='+first.body.nextCursor);
@@ -45,6 +45,8 @@ test('public monitoring V2 scoped dashboard, chronological pages, filters, histo
   assert.equal(third.status,200);assert.equal(third.body.items[0].id,'r0');assert.equal(third.body.items[0].measuredAt,null);assert.equal(third.body.nextCursor,null);
   const filtered=await call('/readings?buoyId='+ids[0]+'&order=measuredAt&from=2026-12-12T10:00:00Z&to=2026-12-12T10:00:01Z&result=OIL_CHECK_RETEST');
   assert.equal(filtered.status,200);assert.equal(filtered.body.items.length,1);assert.equal(filtered.body.items[0].id,'r1');
+  const sparse=await call('/readings?order=measuredAt&limit=1&result=OIL_CHECK_UNVERIFIED');
+  assert.equal(sparse.status,200);assert.equal(sparse.body.items.length,0);assert.ok(sparse.body.nextCursor);
   const raw=await call('/buoys/'+ids[0]+'/readings/r1/technical');assert.equal(raw.status,200);assert.equal(raw.body.technical.uvOn.f1,400);assert.equal('payloadDigest' in raw.body.technical,false);
   assert.equal((await call('/buoys/'+ids[2]+'/readings/r1/technical')).status,403);
   assert.equal((await call('/readings?buoyId='+ids[2])).status,403);

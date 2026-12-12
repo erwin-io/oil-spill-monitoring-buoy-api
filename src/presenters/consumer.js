@@ -35,9 +35,17 @@ export function readingView(record,buoyId,buoyName){
   reason:reason?reasons[reason]:null,measuredAt:reading.measuredAt??null,receivedAt:reading.receivedAt??null,
   oilSignal:signal,experimental:reading.schemaVersion===7};
 }
+export function connectivity(device,now=Date.now()){
+ if(device.status==='DISABLED')return 'DISABLED';
+ const last=Date.parse(device.lastSeenAt??'');
+ if(!Number.isFinite(last))return 'NEVER_SEEN';
+ const configured=Number(process.env.OFFLINE_MINUTES);
+ const age=(Number.isFinite(configured)&&configured>0?configured:60)*60000;
+ return now>=last&&now-last<age?'ONLINE':'OFFLINE';
+}
 export function buoyView(device,access){
  const result=device.latestMeasurementId||device.latestClassification?resultFor(device.latestClassification):'AWAITING_READING';
- return {id:device.id,name:device.name??device.id,status:device.status??null,access,
+ return {id:device.id,name:device.name??device.id,status:device.status??null,connectivity:connectivity(device),access,
   lastSeenAt:device.lastSeenAt??null,latestReading:{id:device.latestMeasurementId??null,result,
    resultLabel:labels[result],measuredAt:device.lastMeasurementAt??null},
   batteryPercent:device.batteryPercent??null,signalStrengthDbm:device.signalStrengthDbm??null};

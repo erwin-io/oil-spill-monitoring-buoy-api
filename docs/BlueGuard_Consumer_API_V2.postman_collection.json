@@ -1,0 +1,185 @@
+{
+  "info": {
+    "name": "BlueGuard Buoy Consumer API V2 — read only",
+    "description": "Use a verified Firebase ID token; placeholders only. No writes, device keys or production test data.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{userToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "https://YOUR-API-DOMAIN"
+    },
+    {
+      "key": "userToken",
+      "value": ""
+    },
+    {
+      "key": "buoyId",
+      "value": "123456"
+    },
+    {
+      "key": "readingId",
+      "value": ""
+    },
+    {
+      "key": "alertId",
+      "value": ""
+    },
+    {
+      "key": "cursor",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Dashboard",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v2/dashboard"
+      },
+      "response": []
+    },
+    {
+      "name": "My buoys",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v2/buoys?limit=30"
+      },
+      "response": []
+    },
+    {
+      "name": "Buoy details",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v2/buoys/{{buoyId}}"
+      },
+      "response": []
+    },
+    {
+      "name": "All reading logs",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v2/readings?order=measuredAt&limit=20"
+      },
+      "response": []
+    },
+    {
+      "name": "One buoy reading logs",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v2/readings?buoyId={{buoyId}}&order=measuredAt&limit=20"
+      },
+      "response": []
+    },
+    {
+      "name": "Retest filter",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v2/readings?buoyId={{buoyId}}&order=measuredAt&result=OIL_CHECK_RETEST&limit=20"
+      },
+      "response": []
+    },
+    {
+      "name": "Reading details",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v2/buoys/{{buoyId}}/readings/{{readingId}}"
+      },
+      "response": []
+    },
+    {
+      "name": "Technical reading",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v2/buoys/{{buoyId}}/readings/{{readingId}}/technical"
+      },
+      "response": []
+    },
+    {
+      "name": "Alerts",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v2/alerts"
+      },
+      "response": []
+    },
+    {
+      "name": "Alert detail",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v2/alerts/{{alertId}}"
+      },
+      "response": []
+    }
+  ]
+}

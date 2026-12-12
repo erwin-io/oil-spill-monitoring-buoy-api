@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readingView,buoyView} from '../src/presenters/consumer.js';
+import {readingView,buoyView,connectivity} from '../src/presenters/consumer.js';
 import {readingOptions,encodeCursor,decodeCursor,compareRows} from '../src/services/consumer-monitoring.js';
 import app from '../src/app.js';
 
@@ -40,4 +40,12 @@ test('all V2 consumer reads reject unauthenticated requests',async()=>{
    assert.equal(res.status,401,path);
   }
  }finally{await new Promise(r=>server.close(r))}
+});
+
+test('connectivity is independent from oil result',()=>{
+ const t=Date.parse('2026-12-12T12:00:00Z');
+ assert.equal(connectivity({status:'DISABLED',lastSeenAt:new Date(t).toISOString()},t),'DISABLED');
+ assert.equal(connectivity({status:'ACTIVE'},t),'NEVER_SEEN');
+ assert.equal(connectivity({status:'ACTIVE',lastSeenAt:new Date(t-1000).toISOString()},t),'ONLINE');
+ assert.equal(connectivity({status:'ACTIVE',lastSeenAt:'2000-01-01T00:00:00Z'},t),'OFFLINE');
 });

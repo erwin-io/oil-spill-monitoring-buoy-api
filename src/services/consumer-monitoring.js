@@ -156,7 +156,7 @@ export async function dashboard(db,user){
  const buoys=await summaries(db,rows);
  const names=new Map(buoys.map(b=>[b.id,b.name]));
  const [recent,counts]=await Promise.all([
-  readingPage(db,user,rows,readingOptions({limit:'5'}),names),
+  readingPage(db,user,rows,readingOptions({limit:'5',order:'measuredAt'}),names),
   batches(rows,({id})=>db.collection('alerts').where('deviceId','==',id).where('status','==','OPEN').count().get())
  ]);
  return {buoys,buoyCount:buoys.length,openAlertCount:counts.reduce((n,c)=>n+c.data().count,0),recentReadings:recent.items,
