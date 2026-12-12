@@ -1,5 +1,5 @@
 # BlueGuard API simplification — proposed next release
-Status: plan only. Current production V1 API, device upload and Firestore remain unchanged. Baseline: dd1165ca1eaab26b86c01db813355bf0f10f5e8d.
+Status: first additive V2 consumer implementation added; V1 API, device upload and Firestore remain compatible. See CONSUMER_API_V2.md for implemented scope and release gates. Baseline: dd1165ca1eaab26b86c01db813355bf0f10f5e8d.
 
 ## Goal
 Beginner-friendly, resource-oriented REST API for public monitoring. Keep scientific source records internally; return concise consumer summaries. One documented route per operation, consistent field names and examples, no parallel implementations of the same business rule. Keep Express, Firebase, Pusher, verified device authentication and transaction/idempotency guarantees. No rewrite to another framework.

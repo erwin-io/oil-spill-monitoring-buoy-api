@@ -7,6 +7,7 @@ import swaggerUi from 'swagger-ui-express';
 import swagger from './swagger.js';
 import {randomUUID} from 'node:crypto';
 import * as h from './handlers.js';
+import {registerConsumerRoutes} from './routes/consumer.js';
 import {publicMonitoring} from './monitoring-mode.js';
 import * as subscriptions from './subscriptions.js';
 import {ingestOptical} from './optical.js';
@@ -142,5 +143,6 @@ R('post',p+'/notifications/register-device',userAuth,distributedRateLimit('push_
 R('get',p+'/realtime/config',userAuth,(req,res)=>{res.set('Cache-Control','no-store');const key=process.env.PUSHER_KEY??'',cluster=process.env.PUSHER_CLUSTER??'';const enabled=process.env.PUSHER_ENABLED==='true'&&!!process.env.PUSHER_APP_ID&&!!process.env.PUSHER_SECRET&&/^[A-Za-z0-9_-]{5,120}$/.test(key)&&/^[a-z0-9-]{2,20}$/.test(cluster);res.json(enabled?{enabled:true,key,cluster}:{enabled:false});});
 R('post',p+'/realtime/auth',userAuth,distributedRateLimit('realtime_auth',120),h.pusherAuth);
 R('get',p+'/jobs/dispatch',dispatch);R('get',p+'/jobs/offline',offlineSweep);
+registerConsumerRoutes(R,{subscriptions,distributedRateLimit,invalidating,invalidateUser});
 app.use((req,res,next)=>next(httpError('NOT_FOUND',404)));app.use(errorHandler);
 export default app;

@@ -8,25 +8,13 @@ import {inviteViewer,myInvitations,acceptInvitation,revokeViewer} from './sharin
 import {queueRefresh} from './realtime-refresh.js';
 import {qrDigest} from './pairing-v3-core.js';
 import {publicMonitoring} from './monitoring-mode.js';
-import {presentReading,presentDevice,readingOrder} from './oil-status.js';
+import {presentReading,readingOrder} from './oil-status.js';
+import {deviceSummary} from './services/device-summary.js';
 const now=()=>new Date().toISOString();
 const stable=x=>Array.isArray(x)?'['+x.map(stable).join(',')+']':x&&typeof x==='object'?'{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+stable(x[k])).join(',')+'}':JSON.stringify(x);
 const digest=x=>createHash('sha256').update(stable(x)).digest('hex');
 const maxPage=(n,def=30)=>Math.min(100,Math.max(1,Number.isInteger(Number(n))?Number(n):def));
 const clean=d=>({id:d.id,...d.data()});
-const safeDevice=(d,latest)=>{const {keyHash:_,ownerUid:__,...rest}=d;return presentDevice({...rest,...(publicMonitoring()?{publicMonitoring:true}:{})},latest)};
-async function deviceSummary(doc){
- const d=clean(doc);
- // Historic V7 summaries predate latestQualityFlags. Read the existing
- // latest measurement only for those old summaries; never rewrite it.
- let latest;
- if(d.latestMeasurementSchema===7&&d.latestMeasurementId&&!Array.isArray(d.latestQualityFlags)
-    &&d.latestClassification==='INCONCLUSIVE'){
-  const sample=await doc.ref.collection('measurements').doc(d.latestMeasurementId).get();
-  if(sample.exists)latest=sample.data();
- }
- return safeDevice(d,latest);
-}
 const parseQuery=(req)=>({limit:maxPage(req.query.limit),startAfter:req.query.cursor});
 async function listPage(collection,req,sort='measuredAt'){
  const {limit,startAfter}=parseQuery(req);
