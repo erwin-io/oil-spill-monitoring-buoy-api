@@ -79,8 +79,9 @@ async function summaries(db,rows){
  });
  return output.filter(Boolean);
 }
-export async function listBuoys(db,user,query){
+export async function listBuoys(db,user,query,onMembership=()=>{}){
  const rows=await membership(db,user);
+ onMembership(rows.map(row=>row.id));
  const limit=pageSize(query.limit,30,100);
  const index=query.cursor===undefined?-1:rows.findIndex(x=>x.id===query.cursor);
  if(query.cursor!==undefined&&index<0)fail('INVALID_CURSOR','Unknown buoy cursor.');
@@ -124,9 +125,10 @@ async function readingPage(db,user,rows,options,names){
  return {items,nextCursor:merged.length>options.limit?encodeCursor(scope,scanned.at(-1)):null,
   order:options.order};
 }
-export async function listReadings(db,user,query){
+export async function listReadings(db,user,query,onMembership=()=>{}){
  const options=readingOptions(query);
  const rows=await membership(db,user,options.buoyId);
+ onMembership(rows.map(row=>row.id));
  bounded(rows);
  const names=new Map(await batches(rows,async ({id})=>{
   const doc=await db.collection('devices').doc(id).get();
@@ -150,8 +152,9 @@ export async function readingDetail(db,user,buoyId,id,technical=false){
  if(record.schemaVersion===7){delete details.confidence;delete details.totalFluorescence;}
  return {...reading,technical:details};
 }
-export async function dashboard(db,user){
+export async function dashboard(db,user,onMembership=()=>{}){
  const rows=await membership(db,user);
+ onMembership(rows.map(row=>row.id));
  bounded(rows);
  const buoys=await summaries(db,rows);
  const names=new Map(buoys.map(b=>[b.id,b.name]));

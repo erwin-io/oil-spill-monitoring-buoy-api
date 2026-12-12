@@ -4,6 +4,8 @@ const DEFAULT_MAX_ENTRIES=400;
 const DEFAULT_MAX_BYTES=8*1024*1024;
 const DEFAULT_ENTRY_BYTES=256*1024;
 const cacheHeader='X-BlueGuard-Cache';
+// Short TTLs bound cross-instance staleness; explicit refresh bypasses them.
+export const READ_TTL=Object.freeze({device:45000,reading:45000,dashboard:30000,alert:20000});
 const timing=(res,kind,started)=>{
  const existing=res.get?.('Server-Timing');
  res.set('Server-Timing',[existing,`cache;desc="${kind}";dur=${Date.now()-started}`].filter(Boolean).join(', '));
@@ -59,6 +61,7 @@ export function createReadCache({now=Date.now,maxEntries=DEFAULT_MAX_ENTRIES,
  const clear=()=>{epoch++;records.clear();bytes=0;};
  const cache=(scope,ttlMs,handler,validateHit)=>async(req,res)=>{
   const started=Date.now();
+  res.set('Cache-Control','private, no-store');
   // All protected routes must run userAuth and (where required) deviceScope
   // BEFORE this function. Unknown principals never enter the cache.
   // Emulator integration tests directly create/update Firestore fixtures,
@@ -99,7 +102,7 @@ export function createReadCache({now=Date.now,maxEntries=DEFAULT_MAX_ENTRIES,
     try{
      const body=JSON.stringify(payload);
      const tags=['user:'+req.user.uid,'scope:'+scope];
-     if(scope==='alerts'||scope==='alert-detail')tags.push('alerts-user:'+req.user.uid);
+     if(scope==='alerts'||scope==='alert-detail'||scope==='v2-dashboard')tags.push('alerts-user:'+req.user.uid);
      if(req.params?.deviceId)tags.push('device:'+req.params.deviceId);
      if(payload&&typeof payload.deviceId==='string')tags.push('device:'+payload.deviceId);
      for(const id of req.cacheDeviceIds??[])if(typeof id==='string')tags.push('device:'+id);

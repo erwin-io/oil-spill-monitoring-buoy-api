@@ -21,7 +21,7 @@ import {userAuth,deviceAuth,requireRole,deviceScope,deviceOwnerScope,deviceOpera
 import {httpError} from './domain.js';
 import {firebase} from './firebase.js';
 import {accessibleDeviceIds,accessibleDeviceAccess,requireAccess} from './access.js';
-import {cached,invalidating} from './read-cache.js';
+import {cached,invalidating,READ_TTL} from './read-cache.js';
 const app=express();app.disable('x-powered-by');app.set('trust proxy',1);
 // Capacitor 7's default Android WebView origin is https://localhost
 // (not the Ionic dev server's http://localhost:8100); iOS uses capacitor://localhost.
@@ -110,8 +110,8 @@ R('get',p+'/monitoring/config',userAuth,(req,res)=>res.json({publicMonitoring:pu
 R('put',p+'/devices/:deviceId/subscription',userAuth,subscriptions.monitoringEnabled,distributedRateLimit('subscription',30),invalidating(invalidateUser,subscriptions.subscribe));
 R('delete',p+'/devices/:deviceId/subscription',userAuth,subscriptions.monitoringEnabled,distributedRateLimit('subscription',30),invalidating(invalidateUser,subscriptions.unsubscribe));
 R('post',p+'/device/optical-measurements',deviceAuth,subscriptions.monitoringEnabled,distributedRateLimit('telemetry',240),invalidating(invalidateDevice,ingestOptical));
-R('get',p+'/devices',userAuth,cached('devices',20000,h.listDevices,validateMembership));R('post',p+'/devices',userAuth,requireRole('ADMIN'),distributedRateLimit('user_change',60),invalidating(()=>['scope:devices','scope:alerts'],h.registerDevice));
-R('get',p+'/devices/:deviceId',userAuth,deviceScope,cached('device',20000,h.getDevice,validateDeviceAccess));R('patch',p+'/devices/:deviceId',userAuth,requireRole('ADMIN'),distributedRateLimit('user_change',60),invalidating(invalidateDevice,h.updateDevice));
+R('get',p+'/devices',userAuth,cached('devices',READ_TTL.device,h.listDevices,validateMembership));R('post',p+'/devices',userAuth,requireRole('ADMIN'),distributedRateLimit('user_change',60),invalidating(()=>['scope:devices','scope:alerts'],h.registerDevice));
+R('get',p+'/devices/:deviceId',userAuth,deviceScope,cached('device',READ_TTL.device,h.getDevice,validateDeviceAccess));R('patch',p+'/devices/:deviceId',userAuth,requireRole('ADMIN'),distributedRateLimit('user_change',60),invalidating(invalidateDevice,h.updateDevice));
 R('post',p+'/devices/:deviceId/rotate-key',userAuth,requireRole('ADMIN'),distributedRateLimit('user_change',60),invalidating(invalidateDevice,h.rotateKey));
 R('post',p+'/devices/:deviceId/qr-credential',userAuth,requireRole('ADMIN'),distributedRateLimit('pair_admin',6),pairing.rotateQr);
 R('post',p+'/device/pairing-reset',deviceAuth,distributedRateLimit('pair_reset',6),pairing.reset);
@@ -130,12 +130,12 @@ R('delete',p+'/devices/:deviceId/transfer',userAuth,deviceOwnerScope,distributed
 R('get',p+'/transfers/incoming',userAuth,cached('transfers',20000,transfer.incomingTransfers));
 R('post',p+'/devices/:deviceId/transfer/accept',userAuth,distributedRateLimit('transfer_accept',6),invalidating(invalidateDevice,transfer.acceptTransfer));
 R('post',p+'/device/measurements',deviceAuth,distributedRateLimit('telemetry',240),invalidating(invalidateDevice,h.ingestMeasurement));R('post',p+'/device/health',deviceAuth,distributedRateLimit('telemetry',240),invalidating(invalidateDevice,h.ingestHealth));
-R('get',p+'/devices/:deviceId/measurements',userAuth,deviceScope,cached('measurements',15000,h.history));R('get',p+'/devices/:deviceId/measurements/latest',userAuth,deviceScope,cached('latest',15000,h.latest));
-R('get',p+'/devices/:deviceId/health',userAuth,deviceScope,cached('health',15000,h.healthHistory));
+R('get',p+'/devices/:deviceId/measurements',userAuth,deviceScope,cached('measurements',READ_TTL.reading,h.history));R('get',p+'/devices/:deviceId/measurements/latest',userAuth,deviceScope,cached('latest',READ_TTL.reading,h.latest));
+R('get',p+'/devices/:deviceId/health',userAuth,deviceScope,cached('health',READ_TTL.reading,h.healthHistory));
 R('get',p+'/device/config',deviceAuth,h.deviceConfig);R('get',p+'/devices/:deviceId/config',userAuth,deviceScope,cached('config',20000,h.userConfig));
 R('put',p+'/devices/:deviceId/config',userAuth,deviceOperatorScope,distributedRateLimit('user_change',60),invalidating(invalidateDevice,h.putConfig));
 R('post',p+'/notifications/read-all',userAuth,distributedRateLimit('user_change',60),invalidating(req=>['alerts-user:'+req.user.uid],h.markAllAlertsRead));
-R('get',p+'/alerts',userAuth,cached('alerts',10000,h.alerts,validateMembership));R('get',p+'/alerts/:alertId',userAuth,cached('alert-detail',10000,h.alertDetail,validateAlertDetail));R('post',p+'/alerts/:alertId/read',userAuth,distributedRateLimit('user_change',60),invalidating(req=>['alerts-user:'+req.user.uid],h.markAlertRead));R('patch',p+'/alerts/:alertId/acknowledge',userAuth,distributedRateLimit('user_change',60),invalidating(req=>['user:'+req.user.uid,...changedUsers(req),...(req.cacheDeviceIds??[]).map(id=>'device:'+id)],h.acknowledge));
+R('get',p+'/alerts',userAuth,cached('alerts',READ_TTL.alert,h.alerts,validateMembership));R('get',p+'/alerts/:alertId',userAuth,cached('alert-detail',READ_TTL.alert,h.alertDetail,validateAlertDetail));R('post',p+'/alerts/:alertId/read',userAuth,distributedRateLimit('user_change',60),invalidating(req=>['alerts-user:'+req.user.uid],h.markAlertRead));R('patch',p+'/alerts/:alertId/acknowledge',userAuth,distributedRateLimit('user_change',60),invalidating(req=>['user:'+req.user.uid,...changedUsers(req),...(req.cacheDeviceIds??[]).map(id=>'device:'+id)],h.acknowledge));
 R('post',p+'/notifications/sessions',userAuth,distributedRateLimit('push_session',12),sessions.createPushSession);
 R('post',p+'/notifications/sessions/:sessionId/refresh',userAuth,distributedRateLimit('push_session',12),sessions.refreshPushSession);
 R('delete',p+'/notifications/sessions/:sessionId',userAuth,distributedRateLimit('push_session',12),sessions.revokePushSession);
@@ -143,6 +143,6 @@ R('post',p+'/notifications/register-device',userAuth,distributedRateLimit('push_
 R('get',p+'/realtime/config',userAuth,(req,res)=>{res.set('Cache-Control','no-store');const key=process.env.PUSHER_KEY??'',cluster=process.env.PUSHER_CLUSTER??'';const enabled=process.env.PUSHER_ENABLED==='true'&&!!process.env.PUSHER_APP_ID&&!!process.env.PUSHER_SECRET&&/^[A-Za-z0-9_-]{5,120}$/.test(key)&&/^[a-z0-9-]{2,20}$/.test(cluster);res.json(enabled?{enabled:true,key,cluster}:{enabled:false});});
 R('post',p+'/realtime/auth',userAuth,distributedRateLimit('realtime_auth',120),h.pusherAuth);
 R('get',p+'/jobs/dispatch',dispatch);R('get',p+'/jobs/offline',offlineSweep);
-registerConsumerRoutes(R,{subscriptions,distributedRateLimit,invalidating,invalidateUser});
+registerConsumerRoutes(R,{subscriptions,distributedRateLimit,invalidating,invalidateUser,validateMembership,validateDeviceAccess,validateAlertDetail});
 app.use((req,res,next)=>next(httpError('NOT_FOUND',404)));app.use(errorHandler);
 export default app;

@@ -147,3 +147,16 @@ test('invalidated cache hit is not served after asynchronous ACL check races a w
  assert.equal(out.body.value,2);
  assert.equal(reads,2);
 });
+
+test('V2 dashboard cache invalidates on device updates and personal alert receipts',async()=>{
+ const c=createReadCache();let calls=0;
+ const read=c.cache('v2-dashboard',30000,echo(async req=>{
+  req.cacheDeviceIds=['b1','b2'];return {buoys:[],calls:++calls};
+ }),async(_req,_body,ids)=>ids.join(',')==='b1,b2');
+ const req=request('alice','/api/v2/dashboard');
+ await read(req,response());await read(req,response());assert.equal(calls,1);
+ c.invalidate(['device:b2']);await read(req,response());assert.equal(calls,2);
+ c.invalidate(['alerts-user:alice']);await read(req,response());assert.equal(calls,3);
+ const fresh=response();await read({...req,get:()=> 'true'},fresh);assert.equal(calls,4);
+ assert.equal(fresh.headers['Cache-Control'],'private, no-store');
+});
