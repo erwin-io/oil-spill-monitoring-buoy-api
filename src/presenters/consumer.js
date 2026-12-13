@@ -1,4 +1,4 @@
-import {presentReading} from '../oil-status.js';
+import {presentReading,binaryOilLabel} from '../oil-status.js';
 
 const labels={
  NO_OIL_DETECTED:'No oil detected',
@@ -31,7 +31,7 @@ export function readingView(record,buoyId,buoyName){
  const flags=Array.isArray(reading.qualityFlags)?reading.qualityFlags:[];
  const reason=Object.keys(reasons).find(flag=>flags.includes(flag));
  const signal=reading.schemaVersion===7&&['OIL_LIKE_SIGNAL','NO_OIL_LIKE_SIGNAL'].includes(reading.oilSignal)?reading.oilSignal:null;
- return {id:record.id,buoyId,buoyName:buoyName??buoyId,result,resultLabel:labels[result],
+ return {id:record.id,buoyId,buoyName:buoyName??buoyId,result,resultLabel:binaryOilLabel(signal)??labels[result],
   reason:reason?reasons[reason]:null,measuredAt:reading.measuredAt??null,receivedAt:reading.receivedAt??null,
   oilSignal:signal,experimental:reading.schemaVersion===7};
 }
@@ -45,8 +45,9 @@ export function connectivity(device,now=Date.now()){
 }
 export function buoyView(device,access){
  const result=device.latestMeasurementId||device.latestClassification?resultFor(device.latestClassification):'AWAITING_READING';
+ const signal=device.latestMeasurementSchema===7&&binaryOilLabel(device.latestOilSignal)?device.latestOilSignal:null;
  return {id:device.id,name:device.name??device.id,status:device.status??null,connectivity:connectivity(device),access,
   lastSeenAt:device.lastSeenAt??null,latestReading:{id:device.latestMeasurementId??null,result,
-   resultLabel:labels[result],measuredAt:device.lastMeasurementAt??null},
+   resultLabel:binaryOilLabel(signal)??labels[result],oilSignal:signal,experimental:device.latestMeasurementSchema===7,measuredAt:device.lastMeasurementAt??null},
   batteryPercent:device.batteryPercent??null,signalStrengthDbm:device.signalStrengthDbm??null};
 }

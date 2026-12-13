@@ -49,3 +49,11 @@ test('connectivity is independent from oil result',()=>{
  assert.equal(connectivity({status:'ACTIVE',lastSeenAt:new Date(t-1000).toISOString()},t),'ONLINE');
  assert.equal(connectivity({status:'ACTIVE',lastSeenAt:'2000-01-01T00:00:00Z'},t),'OFFLINE');
 });
+
+test('binary pilot display preserves guarded status and missing signals',()=>{
+ const base={id:'r',schemaVersion:7,classification:'OIL_CHECK_RETEST',qualityFlags:['LOW_MODEL_CONFIDENCE']};
+ for(const [oilSignal,label] of [['OIL_LIKE_SIGNAL','OIL'],['NO_OIL_LIKE_SIGNAL','NO OIL']]){
+ const row=readingView({...base,oilSignal},'b');assert.equal(row.resultLabel,label);assert.equal(row.result,'OIL_CHECK_RETEST');assert.equal(row.experimental,true);
+ const buoy=buoyView({id:'b',latestMeasurementSchema:7,latestClassification:'OIL_CHECK_RETEST',latestOilSignal:oilSignal},'OWNER');assert.equal(buoy.latestReading.resultLabel,label);assert.equal(buoy.latestReading.result,'OIL_CHECK_RETEST');
+ }assert.equal(readingView(base,'b').oilSignal,null);
+});

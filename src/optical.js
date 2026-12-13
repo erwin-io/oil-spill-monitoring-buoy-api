@@ -54,7 +54,7 @@ export async function storeOptical(db,id,input,receivedAt=new Date().toISOString
   tx.update(device,{lastSeenAt:receivedAt,...(latest?{
    lastMeasurementAt:m.measuredAt,latestMeasurementId:m.measurementId,
    latestClassification:classification,latestQualityFlags:m.qualityFlags,confidence:null,totalFluorescence:null,
-   latestMeasurementSchema:7
+   latestMeasurementSchema:7,latestOilSignal:m.oilSignal??null
   }:{})});
   tx.create(job,{type:'measurement.created',deviceId:id,payload:{deviceId:id,measurementId:m.measurementId},
    status:'PENDING',attempts:0,nextAttemptAt:receivedAt,createdAt:receivedAt,leaseUntil:null});

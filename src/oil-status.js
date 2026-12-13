@@ -18,11 +18,16 @@ export function presentReading(record){
    ['NORMAL','PETROLEUM_OIL','INTERFERENCE','INCONCLUSIVE'].includes(reportedClassification)
     ?pilotOilStatus(record.qualityFlags,classification):pilotOilStatus(record.qualityFlags,reportedClassification)}:{})};
 }
+export function binaryOilLabel(signal){
+ return signal==='OIL_LIKE_SIGNAL'?'OIL':signal==='NO_OIL_LIKE_SIGNAL'?'NO OIL':null;
+}
 export function presentDevice(device,latest){
  if(device.latestMeasurementSchema!==7||!device.latestClassification)return device;
  const flags=device.latestQualityFlags??(latest?.schemaVersion===7?latest.qualityFlags:undefined);
  const classification=pilotOilStatus(flags,device.latestClassification);
- return {...device,latestClassification:classification,latestOilCheckLabel:oilCheckLabel(classification),
+ const candidate=device.latestOilSignal===undefined?latest?.oilSignal:device.latestOilSignal;
+ const latestOilSignal=binaryOilLabel(candidate)?candidate:null;
+ return {...device,latestClassification:classification,latestOilCheckLabel:oilCheckLabel(classification),latestOilSignal,
   ...(flags?{latestQualityFlags:flags}:{})};
 }
 export function readingOrder(value,fallback){
