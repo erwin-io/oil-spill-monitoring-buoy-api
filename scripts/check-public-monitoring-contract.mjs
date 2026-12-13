@@ -43,11 +43,16 @@ for(const {name,payload,label} of fixtures){
  const v1=presentReading(stored),v2=readingView({...stored,id:payload.measurementId},'ci-buoy');
  assert.equal(v1.classification,result,name);
  assert.equal(v2.result,result,name);
- assert.equal(v2.resultLabel,label,name);
+ const binary=signal==='OIL_LIKE_SIGNAL'?'OIL':signal==='NO_OIL_LIKE_SIGNAL'?'NO OIL':null;
+ assert.equal(v2.resultLabel,binary??label,name);
+ assert.equal(rows.get('devices/ci-buoy').latestOilSignal,signal,name);
+ const display=exports.oilPresentation(v1.classification,7,v1.qualityFlags,v1.oilSignal);
+ assert.equal(display.label,binary??'No prediction',name);
+ assert.equal(display.quality,result==='OIL_CHECK_RETEST'?'Experimental — low reliability':'Experimental — not validated',name);
  assert.equal(v2.oilSignal,signal,name);
  assert.equal(v2.measuredAt,null,name);
  assert.equal(exports.readingStatus(v1.classification,7,v1.qualityFlags),label,name);
- assert.equal(exports.oilSignalLabel(v1.oilSignal),signal==='OIL_LIKE_SIGNAL'?'Oil-like signal':signal==='NO_OIL_LIKE_SIGNAL'?'No oil-like signal':null,name);
+ assert.equal(exports.oilSignalLabel(v1.oilSignal),binary,name);
  console.log('PASS '+name);
 }
 assert.equal([...rows.keys()].filter(k=>k.startsWith('alerts/')).length,0);
